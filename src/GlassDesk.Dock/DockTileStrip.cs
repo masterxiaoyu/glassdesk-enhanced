@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using GlassDesk.Platform;
 using GlassDesk.Platform.Displays;
@@ -52,8 +53,12 @@ public sealed class DockTileStrip : Border
     /// <summary>内部拖拽数据格式：本进程磁贴排序拖放。</summary>
     private const string TileDragFormat = "GlassDesk-TileDrag";
 
-    /// <summary>拖出这个距离（DIP，沿轴）就视为「拖出取消固定」（D-03）。</summary>
-    private const double UnpinDragDistance = 80;
+    /// <summary>拖出这个距离（DIP）就视为「拖出取消固定」（D-03）。</summary>
+    /// <remarks>
+    /// 靠近屏幕边缘的那一侧会被夹到实际可用的空隙（见 <see cref="DragEndedOutside"/>）：
+    /// Dock 贴着屏幕下沿时，光标没法再往下走，这一侧必须放小才触发得了。
+    /// </remarks>
+    private const double UnpinDragDistance = 32;
     private readonly ScrollViewer _scroller;
     private readonly Canvas _canvas;
     private readonly Border _leadingFade;
@@ -487,9 +492,20 @@ public sealed class DockTileStrip : Border
     /// 手势结束时指针是否在栏外（含取消固定阈值）。
     /// </summary>
     /// <remarks>
+    /// <para>
     /// 用<strong>当刻光标位置</strong>判定，而不是拖拽过程中某次 <c>DragLeave</c> 的位置：
     /// 缓慢移出边界时那一次的位置未必达到阈值，同一个手势的结果会随鼠标速度而变。
-    /// 光标是物理像素，经 WPF 的屏幕换算转成控件坐标（含 DPI）。
+    /// </para>
+    /// <para>
+    /// 判定走<strong>物理像素对物理像素</strong>（与自动隐藏同一套），
+    /// 不再经过 <c>PointFromScreen</c>：后者要过一遍窗口的 DPI 变换，
+    /// 窗口刚摆好就起拖时会与真实光标分叉。
+    /// </para>
+    /// <para>
+    /// 每一侧的余量都会被「窗口边到屏幕边」的可用距离夹住。Dock 贴着工作区下沿时，
+    /// 光标再往下就是屏幕外，底部若照样留满余量，「向下拖出」将<strong>永远</strong>触发不了——
+    /// 这是「拖出取消固定不生效」的直接原因。
+    /// </para>
     /// </remarks>
     private bool DragEndedOutside()
     {
@@ -499,26 +515,39 @@ public sealed class DockTileStrip : Border
             return false;
         }
 
-        Point local;
-
-        try
-        {
-            local = PointFromScreen(new Point(cursor.X, cursor.Y));
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        if (Window.GetWindow(this) is not { } window)
         {
             return false;
         }
 
-        if (double.IsNaN(local.X) || double.IsNaN(local.Y))
+        var handle = new WindowInteropHelper(window).Handle;
+        var dock = handle == 0 ? null : DisplayService.GetWindowPixelBounds(handle);
+
+        if (dock is not { } rect || rect.Width <= 0 || rect.Height <= 0)
         {
             return false;
         }
 
-        return local.X < -UnpinDragDistance
-            || local.X > ActualWidth + UnpinDragDistance
-            || local.Y < -UnpinDragDistance
-            || local.Y > ActualHeight + UnpinDragDistance;
+        var display = DisplayService.FromPixelPoint(rect.X + (rect.Width / 2), rect.Y + (rect.Height / 2));
+
+        if (display is not { } screen)
+        {
+            return false;
+        }
+
+        var full = screen.ToPixels(UnpinDragDistance);
+
+        // 每侧的余量取「阈值」与「到屏幕边的空隙」的较小值（空隙再留 1 像素），
+        // 保证贴边那一侧也总能拖出去。
+        var left = Math.Min(full, Math.Max(0, rect.X - screen.Bounds.X - 1));
+        var right = Math.Min(full, Math.Max(0, screen.Bounds.Right - rect.Right - 1));
+        var top = Math.Min(full, Math.Max(0, rect.Y - screen.Bounds.Y - 1));
+        var bottom = Math.Min(full, Math.Max(0, screen.Bounds.Bottom - rect.Bottom - 1));
+
+        return cursor.X < rect.X - left
+            || cursor.X > rect.Right + right
+            || cursor.Y < rect.Y - top
+            || cursor.Y > rect.Bottom + bottom;
     }
 
     protected override void OnDragOver(DragEventArgs e)
@@ -597,6 +626,14 @@ public sealed class DockTileStrip : Border
         _reorder.PreviewMove(entryId, targetIndex);
     }
 
+    /// <summary>
+    /// 指针落在哪一枚固定应用上可以收纳：必须几乎正对该磁贴中心。
+    /// </summary>
+    /// <remarks>
+    /// 容差取磁贴尺寸的 <c>.45</c>（差不多就是「整枚图标」的宽度）。早先的 <c>.3</c>
+    /// 只覆盖中心附近很小一块，而拖动时磁贴会被放大、中心随之移动，
+    /// 指针很难连续停在这个窄区里——这正是「拖拽收纳难触发」的原因。
+    /// </remarks>
     public string? StackTargetAt(Point point, string source)
     {
         if (point.Y < 0 || point.Y > ActualHeight) return null;
@@ -605,7 +642,7 @@ public sealed class DockTileStrip : Border
         var tile = _models[hit];
         var geometry = _paintedGeometry[hit];
         return tile.EntryId != source
-            && Math.Abs(ToContentX(point.X) - geometry.Center) < _iconSize * .3
+            && Math.Abs(ToContentX(point.X) - geometry.Center) < _iconSize * .45
             ? tile.EntryId : null;
     }
 

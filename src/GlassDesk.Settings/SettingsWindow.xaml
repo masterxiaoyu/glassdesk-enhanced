@@ -252,7 +252,10 @@
                 <TextBlock Margin="0,7" Text="上一页" /><settings:ShortcutRecorder x:Name="PreviousPageHotkeyBox" AutomationProperties.Name="上一页快捷键"  RecordingCompleted="OnShortcutRecordingCompleted" />
                 <TextBlock Margin="0,7" Text="切换桌面图标" /><settings:ShortcutRecorder x:Name="ToggleDesktopIconsHotkeyBox" AutomationProperties.Name="切换桌面图标快捷键"  RecordingCompleted="OnShortcutRecordingCompleted" />
                 <TextBlock Margin="0,7" Text="锁定 Dock 全屏唤出" /><settings:ShortcutRecorder x:Name="ToggleDockRevealLockHotkeyBox" AutomationProperties.Name="切换 Dock 全屏唤出锁定快捷键"  RecordingCompleted="OnShortcutRecordingCompleted" />
+                <TextBlock Margin="0,7" Text="聚焦菜单栏" /><settings:ShortcutRecorder x:Name="FocusMenuBarHotkeyBox" AutomationProperties.Name="聚焦菜单栏快捷键"  RecordingCompleted="OnShortcutRecordingCompleted" />
               </UniformGrid>
+              <TextBlock TextWrapping="Wrap" Margin="0,8,0,0"
+                         Text="聚焦菜单栏后：← / → 在菜单间移动，回车或方向键下打开菜单，Esc 逐层收起并退出键盘模式。" />
               <TextBlock x:Name="InteractionSettingsStatus" Margin="0,8,0,14" TextWrapping="Wrap"
                          AutomationProperties.Name="快捷操作设置状态" />
               <Separator Margin="0,4,0,14" />

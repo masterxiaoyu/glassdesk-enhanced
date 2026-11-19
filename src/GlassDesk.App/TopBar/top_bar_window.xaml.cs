@@ -27,6 +27,8 @@ public partial class TopBarWindow : Window
   private TopBarReservation? reservation_;
   private nint handle_, application_window_;
   private bool menu_open_;
+  private ContextMenu? open_menu_;
+  private InputSourceInfo? input_source_;
   private DockSettings settings_ = new();
 
   public void ApplyPreferences(DockSettings settings)
@@ -37,6 +39,7 @@ public partial class TopBarWindow : Window
   }
 
   public Action? OpenSettings { get; set; }
+  public Action? OpenAbout { get; set; }
   public Action<ItemCollection>? PopulateApplicationMenu { get; set; }
   public Action? ExitApplication { get; set; }
   public Action<FrameworkElement, bool>? OpenTray { get; set; }
@@ -60,6 +63,7 @@ public partial class TopBarWindow : Window
       {
         RefreshNetworkStatus();
         RefreshBatteryStatus();
+        RefreshBluetoothStatus();
         if (NotificationsPopup.IsOpen) _ = RefreshNotificationsAsync();
       }
     };
@@ -77,6 +81,7 @@ public partial class TopBarWindow : Window
       RefreshApplication();
       RefreshNetworkStatus();
       RefreshBatteryStatus();
+      RefreshBluetoothStatus();
       RefreshTrayItems();
       timer_.Start();
     }
@@ -85,6 +90,7 @@ public partial class TopBarWindow : Window
       System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged
         -= OnNetworkAddressChanged;
       timer_.Stop();
+      ExitMenuKeyboard(restoreFocus: false);
       CloseStatusPanels();
       Hide();
       reservation_?.Dispose();
@@ -108,10 +114,12 @@ public partial class TopBarWindow : Window
     var foreground = WindowControl.GetForegroundWindow();
     var identity = services_.Running.LastWindows.FirstOrDefault(window =>
       window.Handle == foreground);
+    RefreshInputSource(foreground);
     // 只在本栏菜单交互期间保留目标，切到桌面或设置时不能残留旧名称。
-    if (menu_open_ || NetworkPopup.IsOpen || VolumePopup.IsOpen
+    if (menu_open_ || menu_keyboard_active_ || NetworkPopup.IsOpen || VolumePopup.IsOpen
         || CalendarPopup.IsOpen || ControlCenterPopup.IsOpen
         || BatteryPopup.IsOpen || NotificationsPopup.IsOpen
+        || InputSourcePopup.IsOpen || BluetoothPopup.IsOpen
         || tray_dragging_ || IsTrayOpen?.Invoke() == true
         || foreground == handle_) return;
     if (identity is not null
@@ -174,6 +182,26 @@ public partial class TopBarWindow : Window
       };
       ApplicationMenus.Children.Add(button);
     }
+    // 前台应用没有原生菜单（自绘窗口、UWP 等）时，用一组只做安全动作的
+    // 兜底菜单补齐 macOS 的菜单栏外观，而不是让中间整段空着。
+    if (ApplicationMenus.Children.Count == 0
+        && settings_.TopBarShowApplicationMenus
+        && identity.ProcessId != Environment.ProcessId)
+      AddFallbackMenus(foreground);
+  }
+
+  private void RefreshInputSource(nint foreground)
+  {
+    // 顶部栏弹出的菜单会让自己成为前台窗口，此时必须保留上一个应用的
+    // 输入源，否则指示器会在菜单打开期间闪成 GlassDesk 自己的布局。
+    if (foreground == 0 || foreground == handle_) return;
+    var source = InputSource.Read(foreground);
+    if (source?.Handle == input_source_?.Handle) return;
+    input_source_ = source;
+    InputSourceTag.Text = source?.Tag ?? string.Empty;
+    InputSourceButton.ToolTip = source is null ? "输入法" : "输入法：" + source.Name;
+    InputSourceButton.Visibility = source is null
+      ? Visibility.Collapsed : Visibility.Visible;
   }
 
   private static void PopulateMenu(ItemCollection items, nint target,
@@ -217,9 +245,19 @@ public partial class TopBarWindow : Window
     menu.PlacementTarget = anchor;
     menu.Placement = PlacementMode.Bottom;
     menu_open_ = true;
-    menu.Closed += (_, _) => menu_open_ = false;
+    open_menu_ = menu;
+    menu.Closed += (_, _) =>
+    {
+      menu_open_ = false;
+      if (ReferenceEquals(open_menu_, menu)) open_menu_ = null;
+    };
     WindowActivation.TryBringToForeground(handle_);
     menu.IsOpen = true;
+  }
+
+  private void CloseOpenMenu()
+  {
+    if (open_menu_ is { } menu) menu.IsOpen = false;
   }
 
   private void OnStartContextMenu(object sender, MouseButtonEventArgs e)
@@ -271,17 +309,97 @@ public partial class TopBarWindow : Window
     CloseStatusPanels();
     var target = application_window_;
     var menu = new ContextMenu();
-    var hide = new MenuItem
-    {
-      Header = "隐藏 " + ApplicationName.Text, IsEnabled = target != 0,
-    };
-    hide.Click += (_, _) => WindowControl.Minimize(target);
-    menu.Items.Add(hide);
-    var close = new MenuItem { Header = "关闭当前窗口", IsEnabled = target != 0 };
-    close.Click += (_, _) => WindowControl.Close(target);
-    menu.Items.Add(close);
+    menu.Items.Add(Item("隐藏 " + ApplicationName.Text,
+      () => WindowControl.Minimize(target), target != 0));
+    menu.Items.Add(Item("隐藏其他",
+      () => DesktopCommands.MinimizeOthers(target), target != 0));
+    menu.Items.Add(new Separator());
+    menu.Items.Add(Item("关闭当前窗口", () => WindowControl.Close(target),
+      target != 0));
     ShowMenu((FrameworkElement)sender, menu);
   }
+
+  private void OnAppleMenu(object sender, RoutedEventArgs e)
+  {
+    CloseStatusPanels();
+    var menu = new ContextMenu();
+    menu.Items.Add(Item("关于本机…", () => OpenAbout?.Invoke()));
+    menu.Items.Add(Item("系统设置…", () => OpenSettings?.Invoke()));
+    menu.Items.Add(new Separator());
+    menu.Items.Add(Item("睡眠", () => PowerCommands.Sleep()));
+    menu.Items.Add(Item("重新启动…",
+      () => ConfirmPower("重新启动", PowerCommands.Restart)));
+    menu.Items.Add(Item("关机…", () => ConfirmPower("关机", PowerCommands.Shutdown)));
+    menu.Items.Add(new Separator());
+    menu.Items.Add(Item("锁定屏幕", () => PowerCommands.Lock()));
+    menu.Items.Add(Item("退出登录…",
+      () => ConfirmPower("退出登录", PowerCommands.SignOut)));
+    if (ExitApplication is not null)
+    {
+      menu.Items.Add(new Separator());
+      menu.Items.Add(Item("退出 GlassDesk", ExitApplication));
+    }
+    ShowMenu((FrameworkElement)sender, menu);
+  }
+
+  private static void ConfirmPower(string verb, Func<bool> action)
+  {
+    // 关机/重启/注销会打断用户正在做的事，必须先确认；锁定与睡眠是即时动作。
+    if (System.Windows.MessageBox.Show(verb + "？", "GlassDesk",
+        MessageBoxButton.OKCancel, MessageBoxImage.Warning,
+        MessageBoxResult.Cancel) != MessageBoxResult.OK)
+      return;
+    if (!action())
+      System.Windows.MessageBox.Show(verb + "失败，系统拒绝了请求。", "GlassDesk",
+        MessageBoxButton.OK, MessageBoxImage.Warning);
+  }
+
+  // 前台应用没有原生菜单时的兜底菜单：只放不会破坏数据的通用动作。
+  private void AddFallbackMenus(nint target)
+  {
+    AddFallbackMenu("文件", ("关闭窗口", () => WindowControl.Close(target)));
+    AddFallbackMenu("编辑",
+      ("撤销", Chord(control: true, key: 0x5A)),
+      ("重做", Chord(control: true, key: 0x59)),
+      ("剪切", Chord(control: true, key: 0x58)),
+      ("复制", Chord(control: true, key: 0x43)),
+      ("粘贴", Chord(control: true, key: 0x56)),
+      ("全选", Chord(control: true, key: 0x41)));
+    AddFallbackMenu("显示",
+      ("刷新", Chord(key: 0x74)),
+      ("全屏", Chord(key: 0x7A)));
+    AddFallbackMenu("窗口",
+      ("最小化", () => WindowControl.Minimize(target)),
+      ("显示桌面", () => DesktopCommands.ShowDesktop()));
+    AddFallbackMenu("帮助",
+      ("任务管理器…", Chord(control: true, shift: true, key: 0x1B)),
+      ("Windows 设置…", () => ShellExecutor.Open("ms-settings:", null, null)));
+  }
+
+  private void AddFallbackMenu(string title,
+    params (string Header, Action Action)[] entries)
+  {
+    var button = new Button { Content = title };
+    button.Click += (_, _) =>
+    {
+      var menu = new ContextMenu();
+      foreach (var (header, action) in entries)
+        menu.Items.Add(Item(header, action));
+      ShowMenu(button, menu);
+    };
+    ApplicationMenus.Children.Add(button);
+  }
+
+  private static MenuItem Item(string header, Action action, bool enabled = true)
+  {
+    var item = new MenuItem { Header = header, IsEnabled = enabled };
+    item.Click += (_, _) => action();
+    return item;
+  }
+
+  private static Action Chord(bool control = false, bool alt = false,
+    bool shift = false, bool win = false, ushort key = 0)
+    => () => WindowsShellCommands.SendChord(control, alt, shift, win, key);
 
   private void OnStart(object sender, RoutedEventArgs e)
   {

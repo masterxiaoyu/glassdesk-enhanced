@@ -112,6 +112,9 @@ internal sealed partial class AppHost
             case InputAction.ToggleDockRevealLock:
                 _dock?.ToggleRevealLock();
                 break;
+            case InputAction.FocusMenuBar:
+                top_bar_?.FocusMenuBar();
+                break;
         }
     }
 

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using GlassDesk.Platform.Interop;
 
@@ -103,6 +104,34 @@ public static class ShellExecutor
         if (pointer != 0)
         {
             Marshal.FreeHGlobal(pointer);
+        }
+    }
+
+    /// <summary>
+    /// 在文件资源管理器中定位一个文件或文件夹（对应 macOS 的“在访达中显示”）。
+    /// </summary>
+    /// <remarks>
+    /// 资源管理器用 <c>/select</c> 打开时总会选中目标，目标不存在则退化为打开其上层目录，
+    /// 因此界面只在路径真实存在时提供入口。
+    /// </remarks>
+    public static bool RevealInExplorer(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        try
+        {
+            _ = Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"")
+            {
+                UseShellExecute = true,
+            });
+            return true;
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            return false;
         }
     }
 }

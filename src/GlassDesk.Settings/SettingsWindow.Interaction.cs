@@ -166,6 +166,7 @@ public partial class SettingsWindow
             PreviousPageHotkeyBox.Text = HotkeyText.Format(current.Shortcuts.PreviousPage);
             ToggleDesktopIconsHotkeyBox.Text = HotkeyText.Format(current.Shortcuts.ToggleDesktopIcons);
             ToggleDockRevealLockHotkeyBox.Text = HotkeyText.Format(current.Shortcuts.ToggleDockRevealLock);
+            FocusMenuBarHotkeyBox.Text = HotkeyText.Format(current.Shortcuts.FocusMenuBar);
             InteractionSettingsStatus.Text = "";
         }
         catch (Exception ex)
@@ -181,12 +182,14 @@ public partial class SettingsWindow
         if (!TryReadHotkey(ToggleLauncherHotkeyBox, out var toggle)
             || !TryReadHotkey(NextPageHotkeyBox, out var next) || !TryReadHotkey(PreviousPageHotkeyBox, out var previous)
             || !TryReadHotkey(ToggleDesktopIconsHotkeyBox, out var icons)
-            || !TryReadHotkey(ToggleDockRevealLockHotkeyBox, out var dockRevealLock)) return;
+            || !TryReadHotkey(ToggleDockRevealLockHotkeyBox, out var dockRevealLock)
+            || !TryReadHotkey(FocusMenuBarHotkeyBox, out var focusMenuBar)) return;
         var shortcuts = new ShortcutSettings
         {
             WinKeyWindowSwitcher = WinKeyWindowSwitcherCheck.IsChecked == true,
             ToggleLauncher = toggle, HideLauncher = new(), NextPage = next, PreviousPage = previous,
             ToggleDesktopIcons = icons, ToggleDockRevealLock = dockRevealLock,
+            FocusMenuBar = focusMenuBar,
         };
         var display = new DisplaySettings
         {
@@ -234,7 +237,8 @@ public partial class SettingsWindow
     public bool TryCaptureRegisteredHotkey(nint packedChord)
     {
         var recorder = new[] { ToggleLauncherHotkeyBox, NextPageHotkeyBox,
-            PreviousPageHotkeyBox, ToggleDesktopIconsHotkeyBox, ToggleDockRevealLockHotkeyBox }
+            PreviousPageHotkeyBox, ToggleDesktopIconsHotkeyBox, ToggleDockRevealLockHotkeyBox,
+            FocusMenuBarHotkeyBox }
             .FirstOrDefault(control => control.IsRecording && control.IsKeyboardFocusWithin);
         if (recorder is null) return false;
         var packed = unchecked((uint)packedChord.ToInt64());

@@ -78,6 +78,38 @@ public static class WindowStyles
         }
     }
 
+    /// <summary>
+    /// 去掉窗口的 <c>WS_EX_NOACTIVATE</c>，让它能接收键盘焦点。
+    /// </summary>
+    /// <remarks>
+    /// 与 <see cref="MakeNoActivate"/> 成对使用：菜单栏平时不抢焦点，
+    /// 用键盘操作它时需要短暂变回可激活窗口，退出键盘模式后再还原。
+    /// </remarks>
+    public static bool MakeActivatable(nint window)
+    {
+        if (window == 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            var style = User32.GetWindowLong(window, User32.GwlExStyle);
+            if ((style & User32.WsExNoactivate) == 0)
+            {
+                return true;
+            }
+
+            _ = User32.SetWindowLong(window, User32.GwlExStyle, style & ~User32.WsExNoactivate);
+
+            return !IsNoActivate(window);
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>窗口是否已带 <c>WS_EX_NOACTIVATE</c> 样式。</summary>
     public static bool IsNoActivate(nint window)
     {

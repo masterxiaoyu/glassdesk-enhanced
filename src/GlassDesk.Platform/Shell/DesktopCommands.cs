@@ -27,14 +27,21 @@ public static class DesktopCommands
     /// 焦点在最后一条 <c>ShowWindow</c> 之后由系统落到下一个合适窗口；
     /// 探针实测这一行为正常，无需额外干预。
     /// </remarks>
-    public static int ShowDesktop()
+    public static int ShowDesktop() => MinimizeOthers(0);
+
+    /// <summary>
+    /// 最小化除 <paramref name="keep"/> 与本进程外的所有可见窗口，返回被最小化的数量。
+    /// macOS 的「隐藏其他应用」就是同一动作，只是把当前应用窗口排除在外。
+    /// </summary>
+    public static int MinimizeOthers(nint keep)
     {
         var minimized = 0;
         var ownProcessId = (uint)Environment.ProcessId;
 
         foreach (var window in WindowLocator.EnumerateTopLevelWindows())
         {
-            if (window.ProcessId == ownProcessId || window.IsMinimized)
+            if (window.ProcessId == ownProcessId || window.IsMinimized
+                || window.Handle == keep)
             {
                 continue;
             }

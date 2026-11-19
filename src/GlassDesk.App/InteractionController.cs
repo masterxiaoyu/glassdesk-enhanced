@@ -23,6 +23,7 @@ internal sealed class InteractionController : IDisposable
     private volatile bool _desktopAvailable;
     private volatile bool _launcherVisible;
     private volatile bool _canNavigatePages;
+    private volatile bool _menuBarAvailable;
 
     public InteractionController(GlassDeskDataStore data, PrimaryDisplaySession primaryDisplay, nint hwnd, Dispatcher dispatcher,
         Func<InputAction, bool> canExecute, Action<InputAction> execute, Action<string> reportError)
@@ -68,12 +69,15 @@ internal sealed class InteractionController : IDisposable
         WinKeyWindowSwitcher? new_switcher = null;
         if (shortcuts.WinKeyWindowSwitcher && win_key_switcher_ is null)
         {
-          new_switcher = new WinKeyWindowSwitcher(() =>
-            _dispatcher.BeginInvoke(() =>
+          // post 一律把工作排到消息循环（= 安装钩子的那个线程）异步执行；
+          // 钩子回调里绝不直接注入按键或打开浮层（会与回收输入死锁）。
+          new_switcher = new WinKeyWindowSwitcher(
+            () =>
             {
               if (!_disposed && !WindowsShellCommands.OpenWindowSwitcher())
                 _reportError("无法打开窗口切换界面，请检查前台程序权限。");
-            }));
+            },
+            work => _dispatcher.BeginInvoke(work));
           if (!new_switcher.TryStart(out var hook_error))
             return $"无法启用 Win 键窗口切换（系统错误 {hook_error}）。";
         }
@@ -99,6 +103,9 @@ internal sealed class InteractionController : IDisposable
         _canNavigatePages = canNavigate;
     }
 
+    /// <summary>菜单栏是否正在显示；不显示时「聚焦菜单栏」热键不响应。</summary>
+    public void SetMenuBarAvailability(bool available) => _menuBarAvailable = available;
+
     public bool CanExecute(InputAction action) => action switch
     {
         InputAction.None => false,
@@ -107,6 +114,7 @@ internal sealed class InteractionController : IDisposable
         InputAction.NextPage or InputAction.PreviousPage => _canNavigatePages,
         InputAction.ToggleDesktopIcons => _desktopAvailable,
         InputAction.ToggleDockRevealLock => true,
+        InputAction.FocusMenuBar => _menuBarAvailable,
         _ => false,
     };
 

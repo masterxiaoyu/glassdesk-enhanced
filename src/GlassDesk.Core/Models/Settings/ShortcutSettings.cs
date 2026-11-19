@@ -78,6 +78,12 @@ public sealed class ShortcutSettings
     public HotkeyDefinition ToggleDockRevealLock { get; set; } = new();
 
     /// <summary>
+    /// 聚焦菜单栏：聚焦后可用左右方向键在菜单间移动，回车打开，Esc 退出。
+    /// 默认不绑定——它属于可选特性，且全局抢占普通组合键容易与其他程序冲突。
+    /// </summary>
+    public HotkeyDefinition FocusMenuBar { get; set; } = new();
+
+    /// <summary>
     /// 热区默认关闭。它很容易被误触发，因此需要用户显式
     /// 开启才会生效。
     /// </summary>
@@ -106,6 +112,7 @@ public sealed class ShortcutSettings
         PreviousPage ??= new HotkeyDefinition();
         ToggleDesktopIcons ??= new HotkeyDefinition();
         ToggleDockRevealLock ??= new HotkeyDefinition();
+        FocusMenuBar ??= new HotkeyDefinition();
         MouseBackButton ??= new HotkeyDefinition();
         MouseForwardButton ??= new HotkeyDefinition();
     }

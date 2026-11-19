@@ -24,6 +24,11 @@ TestResults/
 *.coverage
 coverage/
 
+# Locally installed .NET SDK used by this machine's build scripts.
+/.dotnet/
+/.dotnet-dl/
+/dotnet-install.ps1
+
 # Local scratch
 tmp/
 *.log

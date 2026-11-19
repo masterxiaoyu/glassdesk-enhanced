@@ -23,6 +23,31 @@ public static class WindowsShellCommands
     (0x11, 0), (0x12, 0), (0x09, 0),
     (0x09, 2), (0x12, 2), (0x11, 2));
 
+  /// <summary>
+  /// 向前台窗口投递一个组合键，供兜底菜单里的编辑与视图命令使用。
+  /// </summary>
+  /// <remarks>
+  /// 只投递完整的按下/抬起序列，不假定调用方当前按住了任何修饰键：
+  /// 修饰键按 Win → Ctrl → Alt → Shift 的顺序按下，再逆序抬起，
+  /// 这样即使某个程序把组合键记成“按住不放”也不残留状态。
+  /// </remarks>
+  public static bool SendChord(bool control, bool alt, bool shift, bool win,
+    ushort key)
+  {
+    var keys = new List<(ushort Key, uint Flags)>(10);
+    if (win) keys.Add((0x5B, 0));
+    if (control) keys.Add((0x11, 0));
+    if (alt) keys.Add((0x12, 0));
+    if (shift) keys.Add((0x10, 0));
+    keys.Add((key, 0));
+    keys.Add((key, 2));
+    if (shift) keys.Add((0x10, 2));
+    if (alt) keys.Add((0x12, 2));
+    if (control) keys.Add((0x11, 2));
+    if (win) keys.Add((0x5B, 3));
+    return SendKeyboardInputs(keys.ToArray());
+  }
+
   private static bool SendWindowsKey(ushort key)
   {
     // 一次投递完整的按下/抬起序列，不留下按住的修饰键。

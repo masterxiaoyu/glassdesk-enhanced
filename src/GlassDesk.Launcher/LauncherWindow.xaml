@@ -63,7 +63,7 @@
     <Style x:Key="LauncherAppTile" TargetType="Button">
       <Setter Property="Foreground" Value="{Binding ForegroundBrush, RelativeSource={RelativeSource AncestorType=Window}}" />
       <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="Focusable" Value="False" />
+      <!-- 磁贴可聚焦以支持方向键导航，但不进入 Tab 顺序：Tab 只需在搜索框与按钮间移动。 -->
       <Setter Property="IsTabStop" Value="False" />
       <Setter Property="FocusVisualStyle" Value="{x:Null}" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
@@ -77,6 +77,7 @@
             </controls:PhoneBorder>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="TileChrome" Property="Background" Value="#10FFFFFF" /></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="TileChrome" Property="Background" Value="#1EFFFFFF" /></Trigger>
               <Trigger Property="IsPressed" Value="True"><Setter TargetName="TileChrome" Property="Background" Value="#18FFFFFF" /></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -149,7 +150,8 @@
             </UniformGrid>
           </ScrollViewer>
           <ScrollViewer x:Name="PageScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Hidden">
-            <UniformGrid x:Name="TileGrid" MaxWidth="1120" HorizontalAlignment="Center">
+            <UniformGrid x:Name="TileGrid" MaxWidth="1120" HorizontalAlignment="Center"
+                         KeyboardNavigation.DirectionalNavigation="Contained">
               <UniformGrid.RenderTransform><TranslateTransform x:Name="IncomingPageMotion" /></UniformGrid.RenderTransform>
             </UniformGrid>
           </ScrollViewer>

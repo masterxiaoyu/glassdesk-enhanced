@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -6,6 +7,7 @@ using GlassDesk.AppServices;
 using GlassDesk.Core.Contracts;
 using GlassDesk.Core.Models;
 using GlassDesk.Core.Storage;
+using GlassDesk.Platform.Shell;
 
 namespace GlassDesk.Launcher;
 
@@ -95,10 +97,15 @@ public partial class LauncherWindow
             AddMenu(menu, "打开文件夹", () => { _view.OpenGroupId = id; RenderGroup(); });
             AddMenu(menu, "重命名文件夹", () => RenameGroup(id));
             AddMenu(menu, "解散文件夹", () => CommitEdit(layout => LauncherLayoutEditor.Dissolve(layout, id, _view.Capacity)));
+            AddMenu(menu, "从启动台移除", () => CommitEdit(layout => LauncherLayoutEditor.RemoveShortcut(layout, id, _view.Capacity)));
         }
         else
         {
             AddMenu(menu, "打开", () => ActivateEntry(id));
+            // 对齐 macOS：右键可直接在文件资源管理器中定位本地目标，也可从启动台移除
+            // （只取消本页的展示，应用库记录保留，仍可从 Dock 或重新添加找回）。
+            if (_services?.Library.Find(id) is { } entry && RevealablePath(entry) is { } revealPath)
+                AddMenu(menu, "在文件资源管理器中显示", () => ShellExecutor.RevealInExplorer(revealPath));
             AddMenu(menu, "编辑名称、图标和别名", () => EditEntry(id));
             if (_services?.Library.Find(id)?.IsTargetMissing == true)
                 AddMenu(menu, "重新定位…", () => RelocateEntry(id));
@@ -122,6 +129,18 @@ public partial class LauncherWindow
         var item = new MenuItem { Header = title };
         item.Click += (_, _) => action();
         menu.Items.Add(item);
+    }
+
+    /// <summary>条目在磁盘上的位置，供“在文件资源管理器中显示”使用；网址或失效目标返回 null。</summary>
+    private static string? RevealablePath(AppEntry entry)
+    {
+        if (entry.Kind == AppItemKind.Url || entry.IsTargetMissing
+            || string.IsNullOrWhiteSpace(entry.Target))
+        {
+            return null;
+        }
+
+        return File.Exists(entry.Target) || Directory.Exists(entry.Target) ? entry.Target : null;
     }
 
 }

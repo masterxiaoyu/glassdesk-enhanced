@@ -917,6 +917,13 @@ public partial class DockWindow : GlassWindow
 
         _ = menu.Items.Add(MenuItem("打开", () => OpenEntry(entryId, minimizeIfForeground: false)));
 
+        // 对齐 macOS「在访达中显示」：只对真实存在的本地目标显示入口，网址没有可定位的位置。
+        if (RevealablePath(entry) is { } revealPath)
+        {
+            _ = menu.Items.Add(MenuItem("在文件资源管理器中显示",
+                () => _ = ShellExecutor.RevealInExplorer(revealPath)));
+        }
+
         if (entry.Kind == AppItemKind.Folder)
         {
             _ = menu.Items.Add(MenuItem("在面板中查看内容", () => ShowFolderPanel(entry)));
@@ -1004,6 +1011,18 @@ public partial class DockWindow : GlassWindow
         var item = new MenuItem { Header = header };
         item.Click += (_, _) => onClick();
         return item;
+    }
+
+    /// <summary>条目在磁盘上的位置，供“在文件资源管理器中显示”使用；网址或失效目标返回 null。</summary>
+    private static string? RevealablePath(AppEntry entry)
+    {
+        if (entry.Kind == AppItemKind.Url || entry.IsTargetMissing
+            || string.IsNullOrWhiteSpace(entry.Target))
+        {
+            return null;
+        }
+
+        return File.Exists(entry.Target) || Directory.Exists(entry.Target) ? entry.Target : null;
     }
 
     /// <summary>

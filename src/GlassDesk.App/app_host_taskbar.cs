@@ -57,6 +57,7 @@ internal sealed partial class AppHost
       top_bar_ = new TopBarWindow(_services!)
       {
         OpenSettings = ShowSettings, ExitApplication = ExitApplication,
+        OpenAbout = () => { ShowSettings(); _settings?.ShowAboutPage(); },
         PopulateApplicationMenu = AppendApplicationMenu,
         OpenTray = (anchor, forDrop) => _dock!.OpenSystemTray(anchor, forDrop),
         CloseTray = () => _dock!.CloseSystemTray(),
@@ -79,6 +80,9 @@ internal sealed partial class AppHost
       top_bar_.ApplyPreferences(_dockSettings.Settings);
       top_bar_.SetEnabled(_dockSettings.Settings.ShowTopBar);
     }
+    // 菜单栏不显示时「聚焦菜单栏」热键不应吞掉按键。
+    _interaction?.SetMenuBarAvailability(
+      _dockSettings.Settings.ShowTopBar && top_bar_?.IsVisible == true);
     // 顶部空间调整可能触发原生栏重显，收尾时重新隐藏，但不重写工作区。
     native_taskbar_.Refresh();
     system_tray_.Refresh();

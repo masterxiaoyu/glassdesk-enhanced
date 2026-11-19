@@ -134,9 +134,42 @@ public partial class LauncherWindow
     private void OnRenameOpenFolder(object sender, RoutedEventArgs e) { if (_view.OpenGroupId is { } id) RenameGroup(id); }
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
-        if (!_logicalIconDrag && e.Key == Key.Escape && _displayedFolderId is not null)
-        { CloseFolder(); e.Handled = true; }
+        // Esc 逐层退出（与 macOS 启动台一致）：先关已展开的分组，再退出整个启动台。
+        // 抓取式图标拖拽时的 Esc 由 OnCapturedIconKeyDown 负责取消拖拽，这里让路。
+        if (!_logicalIconDrag && e.Key == Key.Escape)
+        {
+            if (_displayedFolderId is not null) CloseFolder();
+            else CloseWithTransition();
+            e.Handled = true;
+        }
+        else if (!_logicalIconDrag && !_imeComposing && _displayedFolderId is null
+            && e.Key == Key.Down && Keyboard.FocusedElement is not LauncherAppTileButton)
+        {
+            // 方向键进入磁贴网格（对齐 macOS 启动台）：焦点不在磁贴上时按 ↓ 落到第一个磁贴，
+            // 之后的上/下/左/右由网格本身的方向导航接管，回车或空格打开。
+            // 输入法正在组字时不介入，否则会吞掉 IME 的候选选择按键。
+            var first = TileGrid.Children.OfType<LauncherAppTileButton>().FirstOrDefault();
+            if (first is not null)
+            {
+                first.Focus();
+                e.Handled = true;
+            }
+        }
         base.OnPreviewKeyDown(e);
+    }
+
+    protected override void OnPreviewTextInput(TextCompositionEventArgs e)
+    {
+        // 键盘焦点落在磁贴上时继续输入，文字应回到搜索框过滤，而不是被磁贴丢弃。
+        if (!_logicalIconDrag && Keyboard.FocusedElement is LauncherAppTileButton
+            && !string.IsNullOrEmpty(e.Text) && !char.IsControl(e.Text[0]))
+        {
+            SearchBox.Focus();
+            SearchBox.Text += e.Text;
+            SearchBox.CaretIndex = SearchBox.Text.Length;
+            e.Handled = true;
+        }
+        base.OnPreviewTextInput(e);
     }
 
     protected override void OnPreviewMouseDown(MouseButtonEventArgs e)
