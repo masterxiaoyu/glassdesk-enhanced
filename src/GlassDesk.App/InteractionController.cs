@@ -69,15 +69,20 @@ internal sealed class InteractionController : IDisposable
         WinKeyWindowSwitcher? new_switcher = null;
         if (shortcuts.WinKeyWindowSwitcher && win_key_switcher_ is null)
         {
-          // post 一律把工作排到消息循环（= 安装钩子的那个线程）异步执行；
-          // 钩子回调里绝不直接注入按键或打开浮层（会与回收输入死锁）。
+          // 钩子回调只做决策，注入由 WinKeyWindowSwitcher 自己的线程执行（见该类型的说明）；
+          // 一旦注入失败，监听会自行停用并从这里上报，避免 Win 键被吞掉却没有替代行为。
           new_switcher = new WinKeyWindowSwitcher(
-            () =>
+            () => !_disposed && WindowsShellCommands.OpenWindowSwitcher(),
+            reason =>
             {
-              if (!_disposed && !WindowsShellCommands.OpenWindowSwitcher())
-                _reportError("无法打开窗口切换界面，请检查前台程序权限。");
-            },
-            work => _dispatcher.BeginInvoke(work));
+              if (_dispatcher.HasShutdownStarted) return;
+              _ = _dispatcher.BeginInvoke((Action)(() =>
+              {
+                win_key_switcher_?.Dispose();
+                win_key_switcher_ = null;
+                _reportError(reason);
+              }));
+            });
           if (!new_switcher.TryStart(out var hook_error))
             return $"无法启用 Win 键窗口切换（系统错误 {hook_error}）。";
         }

@@ -23,6 +23,19 @@ public static class WindowsShellCommands
     (0x11, 0), (0x12, 0), (0x09, 0),
     (0x09, 2), (0x12, 2), (0x11, 2));
 
+  /// <summary>Win 键的按下或抬起事件。</summary>
+  /// <remarks>
+  /// 左 Win 不是扩展键，右 Win 才是；扩展位必须和真实键盘保持一致。系统按扩展位区分左右
+  /// Win，若重放出的「按下」带了扩展位、而随后的真实「抬起」不带，系统会把它们当成两个
+  /// 不同的键，于是一个 Win 键永远停在按下状态：界面上的窗口切换打不开，之后每一次按键
+  /// 又都被当成 Win 组合键，Windows 快捷键也就等于全废。
+  /// </remarks>
+  /// <param name="right">true 表示右 Win，false 表示左 Win。</param>
+  /// <param name="up">true 表示抬起，false 表示按下。</param>
+  internal static (ushort Key, uint Flags) WindowsKey(bool right, bool up) =>
+    (right ? (ushort)0x5C : (ushort)0x5B,
+      (uint)((right ? 1 : 0) | (up ? 2 : 0)));
+
   /// <summary>
   /// 向前台窗口投递一个组合键，供兜底菜单里的编辑与视图命令使用。
   /// </summary>
@@ -35,7 +48,7 @@ public static class WindowsShellCommands
     ushort key)
   {
     var keys = new List<(ushort Key, uint Flags)>(10);
-    if (win) keys.Add((0x5B, 0));
+    if (win) keys.Add(WindowsKey(right: false, up: false));
     if (control) keys.Add((0x11, 0));
     if (alt) keys.Add((0x12, 0));
     if (shift) keys.Add((0x10, 0));
@@ -44,14 +57,15 @@ public static class WindowsShellCommands
     if (shift) keys.Add((0x10, 2));
     if (alt) keys.Add((0x12, 2));
     if (control) keys.Add((0x11, 2));
-    if (win) keys.Add((0x5B, 3));
+    if (win) keys.Add(WindowsKey(right: false, up: true));
     return SendKeyboardInputs(keys.ToArray());
   }
 
   private static bool SendWindowsKey(ushort key)
   {
     // 一次投递完整的按下/抬起序列，不留下按住的修饰键。
-    return SendKeyboardInputs((0x5B, 1), (key, 0), (key, 2), (0x5B, 3));
+    return SendKeyboardInputs(WindowsKey(right: false, up: false),
+      (key, 0), (key, 2), WindowsKey(right: false, up: true));
   }
 
   internal static bool SendKeyboardInputs(

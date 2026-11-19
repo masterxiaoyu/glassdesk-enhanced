@@ -1,4 +1,5 @@
 using GlassDesk.Platform.Input;
+using GlassDesk.Platform.Shell;
 
 namespace GlassDesk.Dock.Tests;
 
@@ -67,5 +68,23 @@ public sealed class WinKeyGestureTests
     gesture.Process(0x5C, false);
     Assert.Equal(WinKeyDecision.Suppress, gesture.Process(0x5B, true));
     Assert.Equal(WinKeyDecision.SwitchWindows, gesture.Process(0x5C, true));
+  }
+}
+
+public sealed class WindowsKeyFlagTests
+{
+  [Fact]
+  public void 补回的Win扩展位与真实键盘一致()
+  {
+    // 左 Win 不是扩展键，右 Win 才是。补回的「按下」必须和随后的真实「抬起」用同一套
+    // 扩展位，否则系统会把它们当成两个键，留下一个松不开的 Win 键。
+    Assert.Equal(((ushort)0x5B, 0u),
+      WindowsShellCommands.WindowsKey(right: false, up: false));
+    Assert.Equal(((ushort)0x5B, 2u),
+      WindowsShellCommands.WindowsKey(right: false, up: true));
+    Assert.Equal(((ushort)0x5C, 1u),
+      WindowsShellCommands.WindowsKey(right: true, up: false));
+    Assert.Equal(((ushort)0x5C, 3u),
+      WindowsShellCommands.WindowsKey(right: true, up: true));
   }
 }
