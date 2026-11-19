@@ -52,6 +52,7 @@ if ($info.FileVersion -ne $FileVersion -or $info.ProductVersion -ne $Version) {
 }
 
 Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip = Join-Path $release ($base + '-portable.zip')
 $stream = [IO.File]::Open($zip, [IO.FileMode]::CreateNew)
 $archive = [IO.Compression.ZipArchive]::new(
