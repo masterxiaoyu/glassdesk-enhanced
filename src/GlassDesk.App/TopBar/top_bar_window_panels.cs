@@ -135,10 +135,10 @@ public partial class TopBarWindow
     Keyboard.Focus(button);
   }
 
-  // 菜单栏上可被键盘遍历的顶层按钮：Apple、开始、当前应用，以及应用菜单。
+  // 菜单栏上可被键盘遍历的顶层按钮：开始、当前应用，以及应用菜单。
   private List<Button> MenuBarButtons()
   {
-    var buttons = new List<Button> { AppleButton, StartButton, ApplicationMenuButton };
+    var buttons = new List<Button> { StartButton, ApplicationMenuButton };
     foreach (var child in ApplicationMenus.Children)
       if (child is Button button) buttons.Add(button);
     return buttons;

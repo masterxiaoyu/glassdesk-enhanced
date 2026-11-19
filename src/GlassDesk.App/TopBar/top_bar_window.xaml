@@ -34,17 +34,6 @@
     <Geometry x:Key="SoundIcon">M2,7 H5 L9,3 V15 L5,11 H2 Z M12,6 Q15,9 12,12 M14,3 Q20,9 14,15</Geometry>
     <Geometry x:Key="ControlsIcon">M4,2 H14 A3,3 0 0 1 14,8 H4 A3,3 0 0 1 4,2 Z M4,11 H14 A3,3 0 0 1 14,17 H4 A3,3 0 0 1 4,11 Z M5,5 L5.01,5 M13,14 L13.01,14</Geometry>
     <Geometry x:Key="BellIcon">M4,12 V7 A5,5 0 0 1 14,7 V12 L16,14 H2 Z M7,16 Q9,19 11,16</Geometry>
-    <!-- Apple 菜单使用实心苹果轮廓，与 Windows 开始图标区分。 -->
-    <Geometry x:Key="AppleIcon">
-      M18.71,19.5 C17.88,20.74 17,21.95 15.66,21.97 C14.32,22 13.89,21.18
-      12.37,21.18 C10.84,21.18 10.37,21.95 9.1,22 C7.79,22.05 6.8,20.68
-      5.96,19.47 C4.25,17 2.94,12.45 4.7,9.39 C5.57,7.87 7.13,6.91 8.82,6.88
-      C10.1,6.86 11.32,7.75 12.11,7.75 C12.89,7.75 14.37,6.68 15.92,6.84
-      C16.57,6.87 18.39,7.1 19.56,8.82 C19.47,8.88 17.39,10.1 17.41,12.63
-      C17.44,15.65 20.06,16.66 20.09,16.67 C20.06,16.74 19.67,18.11 18.71,19.5
-      Z M13,3.5 C13.73,2.67 14.94,2.04 15.94,2 C16.07,3.17 15.6,4.35 14.9,5.19
-      C14.21,6.04 13.07,6.7 11.95,6.61 C11.8,5.46 12.36,4.26 13,3.5 Z
-    </Geometry>
     <Geometry x:Key="BluetoothIcon">
       M9,1 L9,17 M9,1 L15,6 L3,14 M9,17 L15,12 L3,4
     </Geometry>
@@ -223,14 +212,6 @@
         <ColumnDefinition Width="Auto" />
       </Grid.ColumnDefinitions>
       <StackPanel Orientation="Horizontal">
-        <!-- Apple 菜单在最左侧；右键保留 Windows 原生「开始」快捷菜单（Win+X）。 -->
-        <Button x:Name="AppleButton" Click="OnAppleMenu"
-                ToolTip="Apple 菜单（右键打开 Windows 快捷菜单）"
-                PreviewMouseRightButtonUp="OnStartContextMenu"
-                AutomationProperties.Name="Apple 菜单">
-          <Path Fill="White" Width="14" Height="15" Stretch="Uniform"
-                Data="{StaticResource AppleIcon}" />
-        </Button>
         <Button x:Name="StartButton" Click="OnStart"
                 ToolTip="开始（右键打开 Windows 快捷菜单）"
                 PreviewMouseRightButtonUp="OnStartContextMenu"
