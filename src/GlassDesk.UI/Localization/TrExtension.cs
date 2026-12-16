@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Windows.Data;
 using System.Windows.Markup;
 
@@ -28,6 +29,30 @@ public sealed class TrExtension : MarkupExtension
     public string Key { get; set; } = string.Empty;
 
     /// <inheritdoc />
+    /// <remarks>
+    /// 目标属性是依赖属性时必须由扩展自己建立绑定：XAML 解析器只对花括号里直接写出的
+    /// <c>{Binding}</c> 走 <c>SetBinding</c>，标记扩展的返回值一律被当作普通值交给
+    /// <c>SetValue</c>，而 <see cref="Binding"/> 不是 <see cref="Window.Title"/> 这类属性的
+    /// 合法值，会抛 <see cref="ArgumentException"/> 并让整个窗口加载失败。
+    /// 自己建好绑定后返回 <see cref="DependencyProperty.UnsetValue"/>，解析器才会跳过赋值。
+    /// </remarks>
     public override object ProvideValue(IServiceProvider serviceProvider)
-        => new Binding($"[{Key}]") { Source = TranslationSource.Instance, Mode = BindingMode.OneWay };
+    {
+        var binding = new Binding($"[{Key}]")
+        {
+            Source = TranslationSource.Instance,
+            Mode = BindingMode.OneWay,
+        };
+
+        if (serviceProvider?.GetService(typeof(IProvideValueTarget)) is IProvideValueTarget target
+            && target.TargetObject is DependencyObject targetObject
+            && target.TargetProperty is DependencyProperty targetProperty)
+        {
+            BindingOperations.SetBinding(targetObject, targetProperty, binding);
+            return DependencyProperty.UnsetValue;
+        }
+
+        // 目标不是依赖属性（例如键由另一个标记扩展消费）时退回绑定对象。
+        return binding;
+    }
 }
