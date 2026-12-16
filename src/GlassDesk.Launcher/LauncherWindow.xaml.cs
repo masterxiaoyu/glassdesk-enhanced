@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using GlassDesk.AppServices;
+using GlassDesk.Core.Localization;
 using GlassDesk.Core.Models;
 using GlassDesk.Core.Models.Settings;
 using GlassDesk.Core.Storage;
@@ -39,6 +40,7 @@ public partial class LauncherWindow : GlassWindow
     private AppServiceHost? _services;
     private LauncherWorkspace? _workspace;
     private string? _notice;
+    private bool _emptyStateNotice;
     private bool _imeComposing;
     private bool _preparedForShow;
     private int _openContextMenuCount;
@@ -103,7 +105,9 @@ public partial class LauncherWindow : GlassWindow
         }
         catch (StorageException ex)
         {
-            _notice = "启动台布局未能保存；已有应用库记录仍在。" + ex.Message;
+            _notice = TranslationCatalog.Get("Launcher.Notice.LayoutSaveFailed",
+                "启动台布局未能保存；已有应用库记录仍在。") + ex.Message;
+            _emptyStateNotice = false;
         }
         RenderTiles(reuseUnchanged);
     }

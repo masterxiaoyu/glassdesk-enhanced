@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using GlassDesk.Core.Imaging;
+using GlassDesk.Core.Localization;
 using GlassDesk.Platform.Shell;
 using GlassDesk.UI.Controls;
 
@@ -20,7 +21,11 @@ public sealed class DesktopImportWindow : GlassWindow
         GlassDesk.Core.Models.Settings.AppearanceSettings appearance) => 18;
     private readonly List<(DesktopItem Item, CheckBox Choice, Image Icon)> _rows = [];
     private readonly TextBlock _selectionCount = new() { VerticalAlignment = VerticalAlignment.Center };
-    private readonly Button _add = new() { Content = "添加所选", MinWidth = 100, IsDefault = true, IsEnabled = false };
+    private readonly Button _add = new()
+    {
+        Content = TranslationCatalog.Get("Launcher.Desktop.AddSelected", "添加所选"),
+        MinWidth = 100, IsDefault = true, IsEnabled = false,
+    };
     private LauncherIconLoader? _icons;
     private readonly ListBox _list = new()
     {
@@ -34,7 +39,7 @@ public sealed class DesktopImportWindow : GlassWindow
     public DesktopImportWindow(DesktopScanResult scan)
     {
         ArgumentNullException.ThrowIfNull(scan);
-        Title = "从桌面批量添加";
+        Title = TranslationCatalog.Get("Launcher.Desktop.Title", "从桌面批量添加");
         AutomationProperties.SetName(this, Title);
         Width = 600; Height = 560; MinWidth = 420; MinHeight = 320;
         MaxHeight = Math.Max(MinHeight, SystemParameters.WorkArea.Height - 32);
@@ -45,14 +50,15 @@ public sealed class DesktopImportWindow : GlassWindow
         var panel = new DockPanel { Margin = new Thickness(22) };
         var heading = new StackPanel();
         heading.Children.Add(new TextBlock { Text = Title, FontSize = 20, FontWeight = FontWeights.SemiBold });
-        heading.Children.Add(new TextBlock { Text = "勾选要添加的桌面文件、程序、快捷方式或文件夹。",
+        heading.Children.Add(new TextBlock { Text = TranslationCatalog.Get("Launcher.Desktop.Hint",
+                "勾选要添加的桌面文件、程序、快捷方式或文件夹。"),
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 14), Opacity = .8 });
         var search = new TextBox {
-            ToolTip = "按名称或路径搜索桌面项目" };
-        AutomationProperties.SetName(search, "搜索桌面项目");
+            ToolTip = TranslationCatalog.Get("Launcher.Desktop.Search.ToolTip", "按名称或路径搜索桌面项目") };
+        AutomationProperties.SetName(search, TranslationCatalog.Get("Launcher.Desktop.Search.Automation", "搜索桌面项目"));
         RegisterName("DesktopSearchBox", search);
         var searchHost = new Grid { Margin = new Thickness(0, 0, 0, 12) };
-        var hint = new TextBlock { Text = "搜索桌面项目…", Opacity = .5,
+        var hint = new TextBlock { Text = TranslationCatalog.Get("Launcher.Desktop.Search.Placeholder", "搜索桌面项目…"), Opacity = .5,
             Margin = new Thickness(10, 0, 0, 0),
             VerticalAlignment = VerticalAlignment.Center,
             IsHitTestVisible = false };
@@ -62,8 +68,16 @@ public sealed class DesktopImportWindow : GlassWindow
         DockPanel.SetDock(_selectionCount, Dock.Right);
         selection.Children.Add(_selectionCount);
         var selectActions = new StackPanel { Orientation = Orientation.Horizontal };
-        var selectAll = new Button { Content = "全选", MinWidth = 66, Margin = new Thickness(0, 0, 8, 0) };
-        var clear = new Button { Content = "取消全选", MinWidth = 82 };
+        var selectAll = new Button
+        {
+            Content = TranslationCatalog.Get("Launcher.Desktop.SelectAll", "全选"),
+            MinWidth = 66, Margin = new Thickness(0, 0, 8, 0),
+        };
+        var clear = new Button
+        {
+            Content = TranslationCatalog.Get("Launcher.Desktop.ClearSelection", "取消全选"),
+            MinWidth = 82,
+        };
         RegisterName("SelectAllButton", selectAll); RegisterName("ClearSelectionButton", clear);
         selectAll.Click += (_, _) => SelectAll(true);
         clear.Click += (_, _) => SelectAll(false);
@@ -73,19 +87,23 @@ public sealed class DesktopImportWindow : GlassWindow
 
         var footer = new StackPanel();
         if (scan.Warnings.Count > 0)
-            footer.Children.Add(new TextBlock { Text = "部分桌面项目无法读取，已列出其余可用项目。",
+            footer.Children.Add(new TextBlock { Text = TranslationCatalog.Get("Launcher.Desktop.Warnings", "部分桌面项目无法读取，已列出其余可用项目。"),
                 ToolTip = string.Join(Environment.NewLine, scan.Warnings), TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 10, 0, 0) });
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
             Margin = new Thickness(0, 14, 0, 0) };
-        var cancel = new Button { Content = "取消", MinWidth = 76, IsCancel = true, Margin = new Thickness(0, 0, 8, 0) };
+        var cancel = new Button
+        {
+            Content = TranslationCatalog.Get("Launcher.Desktop.Cancel", "取消"),
+            MinWidth = 76, IsCancel = true, Margin = new Thickness(0, 0, 8, 0),
+        };
         RegisterName("AddSelectedButton", _add);
         _add.Click += (_, _) => { if (SelectedPaths.Count > 0) DialogResult = true; };
         actions.Children.Add(cancel); actions.Children.Add(_add); footer.Children.Add(actions);
         DockPanel.SetDock(footer, Dock.Bottom); panel.Children.Add(footer);
 
         var list = _list;
-        AutomationProperties.SetName(list, "桌面项目");
+        AutomationProperties.SetName(list, TranslationCatalog.Get("Launcher.Desktop.List.Automation", "桌面项目"));
         ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
         ScrollViewer.SetVerticalScrollBarVisibility(list, ScrollBarVisibility.Auto);
         // 在列表内消费滚轮，避免复选框及父窗口把滚轮交给启动台翻页。
@@ -103,8 +121,11 @@ public sealed class DesktopImportWindow : GlassWindow
             var icon = new Image { Width = 28, Height = 28, Margin = new Thickness(0, 0, 10, 0), Stretch = Stretch.Uniform };
             var label = new StackPanel();
             label.Children.Add(new TextBlock { Text = item.DisplayName, TextTrimming = TextTrimming.CharacterEllipsis });
-            label.Children.Add(new TextBlock { Text = (item.FromCurrentUser ? "个人桌面" : "公共桌面")
-                + (item.IsDirectory ? " · 文件夹" : ""), FontSize = 11, Opacity = .65, Margin = new Thickness(0, 3, 0, 0) });
+            label.Children.Add(new TextBlock { Text = (item.FromCurrentUser
+                    ? TranslationCatalog.Get("Launcher.Desktop.Location.Personal", "个人桌面")
+                    : TranslationCatalog.Get("Launcher.Desktop.Location.Public", "公共桌面"))
+                + (item.IsDirectory ? TranslationCatalog.Get("Launcher.Desktop.IsFolder", " · 文件夹") : ""),
+                FontSize = 11, Opacity = .65, Margin = new Thickness(0, 3, 0, 0) });
             var row = new DockPanel();
             DockPanel.SetDock(icon, Dock.Left); row.Children.Add(icon); row.Children.Add(label);
             var choice = new CheckBox { Content = row, ToolTip = item.Path, Tag = item,
@@ -115,7 +136,7 @@ public sealed class DesktopImportWindow : GlassWindow
         }
         var listHost = new Grid();
         listHost.Children.Add(list);
-        var empty = new TextBlock { Text = "桌面上没有可添加的文件或快捷方式。",
+        var empty = new TextBlock { Text = TranslationCatalog.Get("Launcher.Desktop.Empty", "桌面上没有可添加的文件或快捷方式。"),
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
                 TextWrapping = TextWrapping.Wrap, Opacity = .75,
                 Visibility = _rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed };
@@ -128,8 +149,9 @@ public sealed class DesktopImportWindow : GlassWindow
             list.Items.Filter = value => value is CheckBox { Tag: DesktopItem item }
                 && (item.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase)
                     || item.Path.Contains(query, StringComparison.OrdinalIgnoreCase));
-            empty.Text = _rows.Count == 0 ? "桌面上没有可添加的文件或快捷方式。"
-                : "没有匹配的桌面项目。";
+            empty.Text = _rows.Count == 0
+                ? TranslationCatalog.Get("Launcher.Desktop.Empty", "桌面上没有可添加的文件或快捷方式。")
+                : TranslationCatalog.Get("Launcher.Desktop.NoMatch", "没有匹配的桌面项目。");
             empty.Visibility = list.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             UpdateSelection();
         };
@@ -163,8 +185,8 @@ public sealed class DesktopImportWindow : GlassWindow
         if (_changingSelection) return;
         var count = _rows.Count(row => row.Choice.IsChecked == true);
         _selectionCount.Text = _list.Items.Count == _rows.Count
-            ? $"已选 {count} / {_rows.Count} 项"
-            : $"已选 {count} 项 · 找到 {_list.Items.Count} 项";
+            ? TranslationCatalog.Format("Launcher.Desktop.SelectedAll", "已选 {0} / {1} 项", count, _rows.Count)
+            : TranslationCatalog.Format("Launcher.Desktop.SelectedFiltered", "已选 {0} 项 · 找到 {1} 项", count, _list.Items.Count);
         _add.IsEnabled = count > 0;
     }
 

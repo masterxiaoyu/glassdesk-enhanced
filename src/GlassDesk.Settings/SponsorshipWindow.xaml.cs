@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Input;
 using System.Windows.Media;
+using GlassDesk.Core.Localization;
 using GlassDesk.UI.Controls;
 
 namespace GlassDesk.Settings;
@@ -14,18 +15,22 @@ public partial class SponsorshipWindow : GlassWindow
     public SponsorshipWindow(bool useWechat, ImageSource? code)
     {
         InitializeComponent();
-        var method = useWechat ? "微信支付" : "支付宝";
-        Title = method + "赞助本修改版维护者";
+        var method = useWechat
+            ? TranslationCatalog.Get("Settings.Sponsorship.Wechat", "微信支付")
+            : TranslationCatalog.Get("Settings.Sponsorship.Alipay", "支付宝");
+        Title = TranslationCatalog.Format("Settings.SponsorWindow.Title", "{0}赞助本修改版维护者", method);
         AutomationProperties.SetName(this, Title);
         SponsorDialogHeading.Text = Title;
         SponsorCodeImage.Source = code;
         SponsorCodeImage.Visibility = code is null ? Visibility.Collapsed : Visibility.Visible;
         SponsorCodeUnavailable.Visibility = code is null ? Visibility.Visible : Visibility.Collapsed;
-        SponsorCodeUnavailable.Text = $"暂未提供{method}收款码\n仍可免费使用全部功能";
+        SponsorCodeUnavailable.Text = TranslationCatalog.Format("Settings.SponsorWindow.Unavailable",
+            "暂未提供{0}收款码\n仍可免费使用全部功能", method);
         SponsorInstructions.Text = code is null
-            ? $"{method}赞助暂未开放，感谢您的支持与理解。"
-            : $"请使用{method}「扫一扫」，扫描下方收款码。";
-        AutomationProperties.SetName(SponsorCodeImage, method + "赞助收款码");
+            ? TranslationCatalog.Format("Settings.SponsorWindow.Closed", "{0}赞助暂未开放，感谢您的支持与理解。", method)
+            : TranslationCatalog.Format("Settings.SponsorWindow.Instructions", "请使用{0}「扫一扫」，扫描下方收款码。", method);
+        AutomationProperties.SetName(SponsorCodeImage,
+            TranslationCatalog.Format("Settings.SponsorWindow.CodeName", "{0}赞助收款码", method));
         MaxHeight = Math.Max(320, SystemParameters.WorkArea.Height - 24);
     }
 

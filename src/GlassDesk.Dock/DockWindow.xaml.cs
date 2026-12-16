@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using GlassDesk.AppServices;
 using GlassDesk.Core.Contracts;
+using GlassDesk.Core.Localization;
 using GlassDesk.Core.Models;
 using GlassDesk.Core.Models.Settings;
 using GlassDesk.Core.Storage;
@@ -185,11 +186,13 @@ public partial class DockWindow : GlassWindow
         }
         catch (StorageException)
         {
-            AppendLayoutNotice("清理旧固定项时无法保存；磁盘布局已保留，启动继续。请检查数据目录的写入权限。");
+            AppendLayoutNotice(TranslationCatalog.Get("Dock.Notice.LayoutSaveFailed",
+                "清理旧固定项时无法保存；磁盘布局已保留，启动继续。请检查数据目录的写入权限。"));
             return;
         }
 
-        AppendLayoutNotice($"布局文件里清理了 {dropped} 个不属于应用库的固定项（内置入口或已失效的条目）。");
+        AppendLayoutNotice(TranslationCatalog.Format("Dock.Notice.LayoutCleaned",
+            "布局文件里清理了 {0} 个不属于应用库的固定项（内置入口或已失效的条目）。", dropped));
     }
 
     /// <summary>
@@ -221,7 +224,8 @@ public partial class DockWindow : GlassWindow
         }
         catch (StorageException)
         {
-            ShowFailureNotice("未能保存取消固定操作，原固定项已恢复。");
+            ShowFailureNotice(TranslationCatalog.Get("Dock.Notice.UnpinSaveFailed",
+                "未能保存取消固定操作，原固定项已恢复。"));
         }
 
         RefreshTiles();
@@ -333,15 +337,18 @@ public partial class DockWindow : GlassWindow
                 }
                 catch (StorageException)
                 {
-                    ShowFailureNotice("已导入应用库，但未能保存 Dock 固定；原固定顺序已恢复。");
+                    ShowFailureNotice(TranslationCatalog.Get("Dock.Notice.ImportPinSaveFailed",
+                        "已导入应用库，但未能保存 Dock 固定；原固定顺序已恢复。"));
                     RefreshTiles();
                     return;
                 }
             }
 
             ShowTemporaryNotice(result.Failures.Count == 0
-                ? $"已固定 {newlyPinned} 项（新增 {result.Added.Count}，已在库 {result.Duplicates.Count}）。"
-                : $"已固定 {newlyPinned} 项，{result.Failures.Count} 项失败。");
+                ? TranslationCatalog.Format("Dock.Notice.PinnedDetailed",
+                    "已固定 {0} 项（新增 {1}，已在库 {2}）。", newlyPinned, result.Added.Count, result.Duplicates.Count)
+                : TranslationCatalog.Format("Dock.Notice.PinnedWithFailures",
+                    "已固定 {0} 项，{1} 项失败。", newlyPinned, result.Failures.Count));
 
             RefreshTiles();
         }
@@ -364,7 +371,7 @@ public partial class DockWindow : GlassWindow
         var merged = DockPinMerge.Merge(pinned, [entry.Id], []);
         if (merged.Count == pinned.Count)
         {
-            ShowTemporaryNotice("此应用已在 Dock 中。");
+            ShowTemporaryNotice(TranslationCatalog.Get("Dock.Notice.AlreadyPinned", "此应用已在 Dock 中。"));
             e.Effects = DragDropEffects.Copy;
             RefreshTiles();
             return;
@@ -374,13 +381,14 @@ public partial class DockWindow : GlassWindow
         try
         {
             _services.Layouts.SaveDock();
-            ShowTemporaryNotice("已添加到 Dock。");
+            ShowTemporaryNotice(TranslationCatalog.Get("Dock.Notice.AddedToDock", "已添加到 Dock。"));
             e.Effects = DragDropEffects.Copy;
             RefreshTiles();
         }
         catch (StorageException)
         {
-            ShowFailureNotice("未能保存 Dock 布局，原有图标顺序已恢复。");
+            ShowFailureNotice(TranslationCatalog.Get("Dock.Notice.LayoutSaveFailedRestored",
+                "未能保存 Dock 布局，原有图标顺序已恢复。"));
             e.Effects = DragDropEffects.None;
             RefreshTiles();
         }
@@ -507,7 +515,7 @@ public partial class DockWindow : GlassWindow
         {
             // 失效条目（R-07）现在先在提示里说清楚；「显示为失效」的视觉
             // 与右键重新定位入口在批次 5 接入。
-            tooltip += "（目标已不在原处，可重新定位）";
+            tooltip += TranslationCatalog.Get("Dock.Tooltip.MissingTarget", "（目标已不在原处，可重新定位）");
         }
 
         return new DockTileModel
@@ -739,7 +747,7 @@ public partial class DockWindow : GlassWindow
                 var opened = ShellExecutor.Open("shell:RecycleBinFolder", null, null);
                 if (!opened.Started)
                 {
-                    ShowFailureNotice("回收站没能打开。");
+                    ShowFailureNotice(TranslationCatalog.Get("Dock.Notice.TrashOpenFailed", "回收站没能打开。"));
                 }
 
                 break;
@@ -774,12 +782,12 @@ public partial class DockWindow : GlassWindow
         var list = new StackPanel();
 
         _ = list.Children.Add(header);
-        _ = list.Children.Add(PanelItem("打开这个文件夹", () =>
+        _ = list.Children.Add(PanelItem(TranslationCatalog.Get("Dock.Folder.Open", "打开这个文件夹"), () =>
         {
             var open = ShellExecutor.Open(folderEntry.Target, null, null);
             if (!open.Started)
             {
-                ShowFailureNotice("文件夹没能打开。");
+                ShowFailureNotice(TranslationCatalog.Get("Dock.Notice.FolderOpenFailed", "文件夹没能打开。"));
             }
         }));
 
@@ -802,7 +810,7 @@ public partial class DockWindow : GlassWindow
         {
             _ = list.Children.Add(new TextBlock
             {
-                Text = "（空文件夹，或读不到内容）",
+                Text = TranslationCatalog.Get("Dock.Folder.Empty", "（空文件夹，或读不到内容）"),
                 Margin = new Thickness(10, 4, 10, 6),
             });
         }
@@ -815,7 +823,8 @@ public partial class DockWindow : GlassWindow
                 var open = ShellExecutor.Open(path, null, null);
                 if (!open.Started)
                 {
-                    ShowFailureNotice($"没能打开：{Path.GetFileName(path)}");
+                    ShowFailureNotice(TranslationCatalog.Format("Dock.Notice.OpenFailed",
+                        "没能打开：{0}", Path.GetFileName(path)));
                 }
             }));
         }
@@ -915,18 +924,18 @@ public partial class DockWindow : GlassWindow
         nint menuHandle = 0;
         menu.Opened += (_, _) => menuHandle = (PresentationSource.FromVisual(menu) as System.Windows.Interop.HwndSource)?.Handle ?? 0;
 
-        _ = menu.Items.Add(MenuItem("打开", () => OpenEntry(entryId, minimizeIfForeground: false)));
+        _ = menu.Items.Add(MenuItem(TranslationCatalog.Get("Dock.Open", "打开"), () => OpenEntry(entryId, minimizeIfForeground: false)));
 
         // 对齐 macOS「在访达中显示」：只对真实存在的本地目标显示入口，网址没有可定位的位置。
         if (RevealablePath(entry) is { } revealPath)
         {
-            _ = menu.Items.Add(MenuItem("在文件资源管理器中显示",
+            _ = menu.Items.Add(MenuItem(TranslationCatalog.Get("Dock.RevealInExplorer", "在文件资源管理器中显示"),
                 () => _ = ShellExecutor.RevealInExplorer(revealPath)));
         }
 
         if (entry.Kind == AppItemKind.Folder)
         {
-            _ = menu.Items.Add(MenuItem("在面板中查看内容", () => ShowFolderPanel(entry)));
+            _ = menu.Items.Add(MenuItem(TranslationCatalog.Get("Dock.ViewContents", "在面板中查看内容"), () => ShowFolderPanel(entry)));
         }
 
         _ = menu.Items.Add(new Separator());
@@ -934,12 +943,12 @@ public partial class DockWindow : GlassWindow
         if (entry.IsTargetMissing)
         {
             // R-07 的界面入口：目标被删之后用户从这里把条目指到新位置。
-            _ = menu.Items.Add(MenuItem("重新定位…", () => RelocateFromDialog(entry)));
+            _ = menu.Items.Add(MenuItem(TranslationCatalog.Get("Dock.Relocate", "重新定位…"), () => RelocateFromDialog(entry)));
         }
 
-        _ = menu.Items.Add(MenuItem("从 Dock 移除", () => OnUnpinRequested(this, entryId)));
+        _ = menu.Items.Add(MenuItem(TranslationCatalog.Get("Dock.Remove", "从 Dock 移除"), () => OnUnpinRequested(this, entryId)));
         _ = menu.Items.Add(new Separator());
-        _ = menu.Items.Add(MenuItem("设置…", () => OpenSettings?.Invoke()));
+        _ = menu.Items.Add(MenuItem(TranslationCatalog.Get("App.Settings", "设置…"), () => OpenSettings?.Invoke()));
 
         menu.Closed += (_, _) =>
         {
@@ -965,12 +974,12 @@ public partial class DockWindow : GlassWindow
                 System.Windows.Interop.HwndSource)?.Handle ?? 0;
         if (PopulateApplicationMenu is not null)
             PopulateApplicationMenu(menu.Items);
-        else _ = menu.Items.Add(MenuItem("设置…", () => OpenSettings?.Invoke()));
+        else _ = menu.Items.Add(MenuItem(TranslationCatalog.Get("App.Settings", "设置…"), () => OpenSettings?.Invoke()));
         if (PopulateApplicationMenu is null && RestoreNativeTaskbar is not null)
-            _ = menu.Items.Add(MenuItem("恢复 Windows 原生任务栏",
+            _ = menu.Items.Add(MenuItem(TranslationCatalog.Get("App.RestoreNativeTaskbar", "恢复 Windows 原生任务栏"),
                 RestoreNativeTaskbar));
         if (PopulateApplicationMenu is null && ExitApplication is not null)
-            _ = menu.Items.Add(MenuItem("退出 GlassDesk", ExitApplication));
+            _ = menu.Items.Add(MenuItem(TranslationCatalog.Get("App.Quit", "退出 GlassDesk"), ExitApplication));
         menu.Closed += (_, _) =>
         {
             _autoHide?.PopSuppress(DateTime.UtcNow);
@@ -987,7 +996,7 @@ public partial class DockWindow : GlassWindow
     {
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
-            Title = $"重新定位「{entry.DisplayName}」",
+            Title = TranslationCatalog.Format("Dock.Relocate.Title", "重新定位「{0}」", entry.DisplayName),
             CheckFileExists = false,
         };
 
@@ -1067,7 +1076,7 @@ public partial class DockWindow : GlassWindow
         {
             var candidate = candidates[index];
             var title = string.IsNullOrWhiteSpace(candidate.Title)
-                ? $"窗口 {index + 1}"
+                ? TranslationCatalog.Format("Dock.Window.Index", "窗口 {0}", index + 1)
                 : candidate.Title;
 
             var item = new ListBoxItem
@@ -1119,7 +1128,8 @@ public partial class DockWindow : GlassWindow
             }
 
             // 窗口已经关掉、或系统拒绝前置：不能静默，状态行上要说清楚。
-            ShowFailureNotice(outcome.Message ?? "没能把那个窗口切到前台。");
+            ShowFailureNotice(outcome.Message
+                ?? TranslationCatalog.Get("Dock.Notice.WindowActivateFailed", "没能把那个窗口切到前台。"));
             return false;
         }
 
@@ -1257,10 +1267,13 @@ public partial class DockWindow : GlassWindow
         var theme = ThemeService.Current;
 
         var surface = SurfaceMode == GlassSurfaceMode.Acrylic
-            ? "亚克力背景模糊"
-            : "自绘半透明面板（无背景模糊）";
+            ? TranslationCatalog.Get("Dock.Surface.Acrylic", "亚克力背景模糊")
+            : TranslationCatalog.Get("Dock.Surface.Translucent", "自绘半透明面板（无背景模糊）");
 
-        StatusText.Text = $"{surface}｜{(theme?.IsDark == true ? "深色" : "浅色")}";
+        StatusText.Text = TranslationCatalog.Format("Dock.Surface.Summary", "{0}｜{1}", surface,
+            theme?.IsDark == true
+                ? TranslationCatalog.Get("Dock.Theme.Dark", "深色")
+                : TranslationCatalog.Get("Dock.Theme.Light", "浅色"));
         StatusText.Visibility = Visibility.Collapsed;
     }
 
@@ -1316,7 +1329,7 @@ public partial class DockWindow : GlassWindow
         var opened = ShellExecutor.Open("shell:MyComputerFolder", null, null);
         if (!opened.Started)
         {
-            ShowFailureNotice("此电脑没能打开。");
+            ShowFailureNotice(TranslationCatalog.Get("Dock.Notice.ThisPcOpenFailed", "此电脑没能打开。"));
         }
     }
 

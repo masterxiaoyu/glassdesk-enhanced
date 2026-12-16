@@ -63,7 +63,7 @@ Name: "chinesesimp"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加快捷方式:"; Flags: unchecked
 
 [Files]
-Source: "{#StageDirectory}\*"; DestDir: "{app}"; Excludes: "Data\*,*.lease,*.pfx,*.p12,GlassDesk.Identity.msix,GlassDesk.Notification.Test.cer,INSTALL-NOTIFICATIONS.md"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#StageDirectory}\*"; DestDir: "{app}"; Excludes: "Data\*,*.lease,*.pfx,*.p12"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#StageDirectory}\GlassDesk.ico"; DestDir: "{app}"; DestName: "GlassDesk-{#ProductVersion}.ico"; Flags: ignoreversion
 
 [Icons]

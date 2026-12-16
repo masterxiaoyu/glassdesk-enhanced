@@ -1,5 +1,7 @@
 namespace GlassDesk.Core.Models.Settings;
 
+using GlassDesk.Core.Localization;
+
 /// <summary>
 /// 外观设置。同时作用于程序坞、启动台与设置中心——
 /// <c>ApplyAppearance</c> 应当从同一份来源刷新所有已打开的窗口。
@@ -60,4 +62,7 @@ public sealed class AppearanceSettings
 
     /// <summary>启动台面板的圆角半径，单位为 DIP。</summary>
     public double LauncherCornerRadius { get; set; } = 80;
+
+    /// <summary>界面语言。<see cref="AppLanguage.System"/> 表示跟随系统显示语言。</summary>
+    public AppLanguage Language { get; set; } = AppLanguage.System;
 }

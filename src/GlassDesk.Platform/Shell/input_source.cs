@@ -7,10 +7,16 @@ namespace GlassDesk.Platform.Shell;
 /// <param name="Handle">布局句柄（<c>HKL</c>），用于切回该布局。</param>
 /// <param name="LanguageId">布局的语言 ID（<c>LANGID</c>）。</param>
 /// <param name="Name">可读名称，用于提示与面板列表。</param>
-public sealed record InputSourceInfo(nint Handle, ushort LanguageId, string Name)
+/// <param name="ImeNativeMode">
+/// CJK 输入法是否处于「母语」输入模式（中文输入法即中文输入）。
+/// 非 CJK 布局恒为 <c>true</c>；中文输入法切到英文输入时为 <c>false</c>，
+/// 此时菜单栏标签应显示 <c>EN</c> 而不是 <c>中</c>。
+/// </param>
+public sealed record InputSourceInfo(nint Handle, ushort LanguageId, string Name,
+  bool ImeNativeMode)
 {
   /// <summary>菜单栏上的短标签，例如「中」「EN」「あ」。</summary>
-  public string Tag => InputSource.ShortTag(LanguageId);
+  public string Tag => InputSource.ShortTag(LanguageId, ImeNativeMode);
 }
 
 /// <summary>
@@ -30,7 +36,9 @@ public static class InputSource
   {
     if (window == 0) return null;
     var thread = GetWindowThreadProcessId(window, out _);
-    return thread == 0 ? null : Describe(GetKeyboardLayout(thread));
+    if (thread == 0) return null;
+    var handle = GetKeyboardLayout(thread);
+    return Describe(handle, IsImeNativeMode(window, handle));
   }
 
   /// <summary>系统里所有已安装的键盘布局，用于在面板中切换。</summary>
@@ -41,8 +49,9 @@ public static class InputSource
     var handles = new nint[count];
     count = GetKeyboardLayoutList(count, handles);
     var sources = new List<InputSourceInfo>(count);
+    // Installed 不绑定具体窗口，无法读取 IME 模式，默认母语模式。
     for (var index = 0; index < count; index++)
-      if (Describe(handles[index]) is { } source) sources.Add(source);
+      if (Describe(handles[index], true) is { } source) sources.Add(source);
     return sources;
   }
 
@@ -56,17 +65,17 @@ public static class InputSource
       && PostMessage(window, 0x0050 /* WM_INPUTLANGCHANGEREQUEST */, 0,
         source.Handle);
 
-  internal static string ShortTag(ushort languageId) =>
+  internal static string ShortTag(ushort languageId, bool imeNativeMode) =>
     TryCulture(languageId)?.TwoLetterISOLanguageName switch
     {
-      "zh" => "中",
-      "ja" => "あ",
-      "ko" => "한",
+      "zh" => imeNativeMode ? "中" : "EN",
+      "ja" => imeNativeMode ? "あ" : "EN",
+      "ko" => imeNativeMode ? "한" : "EN",
       null => languageId.ToString("X4", CultureInfo.InvariantCulture),
       var code => code.ToUpperInvariant(),
     };
 
-  private static InputSourceInfo? Describe(nint handle)
+  private static InputSourceInfo? Describe(nint handle, bool imeNativeMode)
   {
     if (handle == 0) return null;
     // HKL 的低字是 LANGID；其余位是设备/布局细节，指示器用不到。
@@ -74,8 +83,38 @@ public static class InputSource
     if (languageId == 0) return null;
     var culture = TryCulture(languageId);
     return new InputSourceInfo(handle, languageId,
-      culture?.DisplayName ?? $"键盘布局 {languageId:X4}");
+      culture?.DisplayName ?? $"键盘布局 {languageId:X4}", imeNativeMode);
   }
+
+  /// <summary>
+  /// 读取指定窗口当前的 IME 转换状态，判断 CJK 输入法是否处于母语输入模式。
+  /// 中文输入法（如微软拼音）的中英文模式共用同一个 HKL，
+  /// 只有读取 IME 转换状态的 <c>IME_CMODE_NATIVE</c> 位才能区分。
+  /// 非 CJK 布局或无法读取 IME 状态时返回 <c>true</c>（当作母语模式）。
+  /// </summary>
+  private static bool IsImeNativeMode(nint window, nint handle)
+  {
+    // 只对 CJK 语言检查 IME 状态；其他布局没有中英文之分。
+    var languageId = (ushort)((ulong)handle & 0xFFFF);
+    var iso = TryCulture(languageId)?.TwoLetterISOLanguageName;
+    if (iso is not ("zh" or "ja" or "ko")) return true;
+
+    var himc = ImmGetContext(window);
+    if (himc == 0) return true;
+    try
+    {
+      // IME_CMODE_NATIVE 位表示母语输入模式（中文输入法即中文输入）；
+      // 该位未设置时为英文（字母）输入模式。
+      if (ImmGetConversionStatus(himc, out var conversion, out _))
+        return (conversion & ImeCmodeNative) != 0;
+      // 部分新式 IME 不提供转换状态，退而检查 IME 是否打开：
+      // 打开视为母语模式，关闭（直接输入）视为英文模式。
+      return ImmGetOpenStatus(himc);
+    }
+    finally { ImmReleaseContext(window, himc); }
+  }
+
+  private const uint ImeCmodeNative = 0x00000001;
 
   private static CultureInfo? TryCulture(ushort languageId)
   {
@@ -97,4 +136,20 @@ public static class InputSource
   [return: MarshalAs(UnmanagedType.Bool)]
   private static extern bool PostMessage(nint window, uint message, nuint wparam,
     nint lparam);
+
+  [DllImport("imm32.dll")]
+  private static extern nint ImmGetContext(nint hwnd);
+
+  [DllImport("imm32.dll")]
+  [return: MarshalAs(UnmanagedType.Bool)]
+  private static extern bool ImmReleaseContext(nint hwnd, nint himc);
+
+  [DllImport("imm32.dll")]
+  [return: MarshalAs(UnmanagedType.Bool)]
+  private static extern bool ImmGetOpenStatus(nint himc);
+
+  [DllImport("imm32.dll")]
+  [return: MarshalAs(UnmanagedType.Bool)]
+  private static extern bool ImmGetConversionStatus(nint himc,
+    out uint conversion, out uint sentence);
 }

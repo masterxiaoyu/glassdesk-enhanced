@@ -5,6 +5,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Input;
+using GlassDesk.Core.Localization;
 using GlassDesk.Platform;
 using GlassDesk.Platform.Shell;
 
@@ -15,6 +16,7 @@ public partial class TopBarWindow
   private SystemVolume? volume_;
   private int network_tick_;
   private bool bluetooth_querying_;
+  private bool control_center_loading_;
   private bool menu_keyboard_active_;
   private nint menu_keyboard_restore_;
   private DateTime calendar_month_, calendar_selected_;
@@ -169,9 +171,17 @@ public partial class TopBarWindow
       : kind == NetworkConnectionKind.Wireless ? "WirelessIcon" : "OfflineIcon";
     NetworkIcon.Data = (Geometry)FindResource(name);
     NetworkIcon.Opacity = kind == NetworkConnectionKind.Disconnected ? .55 : 1;
-    var text = kind == NetworkConnectionKind.Wired ? "以太网已连接"
-      : kind == NetworkConnectionKind.Wireless ? "Wi-Fi 已连接" : "网络未连接";
-    NetworkSummary.Text = NetworkTileStatus.Text = text;
+    var text = kind == NetworkConnectionKind.Wired
+      ? TranslationCatalog.Get("TopBar.Network.Wired", "以太网已连接")
+      : kind == NetworkConnectionKind.Wireless
+        ? TranslationCatalog.Get("TopBar.Network.Wireless", "Wi-Fi 已连接")
+        : TranslationCatalog.Get("TopBar.Network.DisconnectedSummary", "网络未连接");
+    NetworkSummary.Text = text;
+    ControlWifiStatus.Text = kind == NetworkConnectionKind.Disconnected
+      ? TranslationCatalog.Get("TopBar.Network.Disconnected", "未连接")
+      : kind == NetworkConnectionKind.Wired
+        ? TranslationCatalog.Get("TopBar.Network.Ethernet", "以太网")
+        : TranslationCatalog.Get("TopBar.Network.Connected", "已连接");
     NetworkButton.ToolTip = text;
   }
 
@@ -203,7 +213,8 @@ public partial class TopBarWindow
       MuteCheck.IsChecked = muted;
       VolumeReadout.Text = $"{VolumeSlider.Value:0}%";
     }
-    else VolumeReadout.Text = "没有可用的播放设备";
+    else VolumeReadout.Text = TranslationCatalog.Get(
+      "TopBar.Volume.NoDevice", "没有可用的播放设备");
     VolumeSlider.IsEnabled = MuteCheck.IsEnabled = available;
     volume_ = volume;
     ToggleStatusPanel(VolumePopup);
@@ -214,16 +225,24 @@ public partial class TopBarWindow
   {
     if (volume_ is null) return;
     VolumeReadout.Text = volume_.SetLevel((float)(e.NewValue / 100))
-      ? $"{e.NewValue:0}%" : "音频设备已不可用";
+      ? $"{e.NewValue:0}%"
+      : TranslationCatalog.Get("TopBar.Volume.DeviceUnavailable", "音频设备已不可用");
   }
 
   private void OnMuteChanged(object sender, RoutedEventArgs e)
   {
     if (volume_ is not null && !volume_.SetMuted(MuteCheck.IsChecked == true))
-      VolumeReadout.Text = "音频设备已不可用";
+      VolumeReadout.Text = TranslationCatalog.Get(
+        "TopBar.Volume.DeviceUnavailable", "音频设备已不可用");
   }
 
   private void OnVolumePopupClosed(object? sender, EventArgs e)
+  {
+    volume_?.Dispose();
+    volume_ = null;
+  }
+
+  private void OnControlCenterClosed(object? sender, EventArgs e)
   {
     volume_?.Dispose();
     volume_ = null;
@@ -233,10 +252,14 @@ public partial class TopBarWindow
   {
     calendar_selected_ = DateTime.Today;
     calendar_month_ = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
-    CalendarHeading.Text = DateTime.Today.ToString("M月d日 dddd",
+    CalendarHeading.Text = DateTime.Today.ToString(
+      TranslationCatalog.Get("TopBar.Calendar.HeadingFormat", "M月d日 dddd"),
       CultureInfo.CurrentCulture);
+    var todayLunar = LunisolarCalendar.FromDateTime(DateTime.Today);
+    CalendarLunarHeading.Text = $"{todayLunar.YearName} · {todayLunar.MonthName}{todayLunar.DayName}";
     WeekdayHeader.Children.Clear();
-    foreach (var day in "日一二三四五六")
+    foreach (var day in TranslationCatalog.Get(
+      "TopBar.Calendar.Weekdays", "日一二三四五六"))
       WeekdayHeader.Children.Add(new TextBlock
       {
         Text = day.ToString(), Opacity = .45, FontSize = 11,
@@ -248,16 +271,43 @@ public partial class TopBarWindow
 
   private void RenderCalendarMonth()
   {
-    CalendarMonthTitle.Text = calendar_month_.ToString("yyyy年M月",
+    CalendarMonthTitle.Text = calendar_month_.ToString(
+      TranslationCatalog.Get("TopBar.Calendar.MonthFormat", "yyyy年M月"),
       CultureInfo.CurrentCulture);
     MonthCalendar.Children.Clear();
     var first = calendar_month_.AddDays(-(int)calendar_month_.DayOfWeek);
     for (var index = 0; index < 42; index++)
     {
       var date = first.AddDays(index);
+      var lunar = LunisolarCalendar.FromDateTime(date);
+      var festival = LunisolarCalendar.Festival(date);
+      var solarTerm = LunisolarCalendar.SolarTerm(date);
+      var lunarText = festival ?? solarTerm
+        ?? (lunar.Day == 1 ? lunar.MonthName : lunar.DayName);
+      var highlight = festival is not null || solarTerm is not null;
+
+      var content = new StackPanel
+      {
+        HorizontalAlignment = HorizontalAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Center,
+      };
+      content.Children.Add(new TextBlock
+      {
+        Text = date.Day.ToString(CultureInfo.InvariantCulture), FontSize = 12,
+        HorizontalAlignment = HorizontalAlignment.Center,
+        Foreground = highlight ? Brushes.OrangeRed : Brushes.White,
+      });
+      content.Children.Add(new TextBlock
+      {
+        Text = lunarText, FontSize = 8,
+        HorizontalAlignment = HorizontalAlignment.Center,
+        Opacity = highlight ? 1 : .5,
+        Foreground = highlight ? Brushes.OrangeRed : Brushes.White,
+      });
+
       var button = new Button
       {
-        Content = date.Day, Tag = date,
+        Content = content, Tag = date,
         Style = (Style)FindResource("CalendarDay"),
         Opacity = date.Month == calendar_month_.Month ? 1 : .3,
         Background = date == calendar_selected_
@@ -265,7 +315,7 @@ public partial class TopBarWindow
           : Brushes.Transparent,
       };
       System.Windows.Automation.AutomationProperties.SetName(button,
-        date.ToString("D", CultureInfo.CurrentCulture));
+        date.ToString("D", CultureInfo.CurrentCulture) + " " + lunarText);
       button.Click += (_, _) =>
       {
         calendar_selected_ = date;
@@ -299,6 +349,18 @@ public partial class TopBarWindow
     CloseStatusPanels();
     OpenSettings?.Invoke();
   }
+
+  private void OnOpenTaskManager(object sender, RoutedEventArgs e)
+  {
+    CloseStatusPanels();
+    ShellExecutor.Open("taskmgr.exe");
+  }
+
+  private void OnOpenWindowsSettings(object sender, RoutedEventArgs e)
+  {
+    CloseStatusPanels();
+    ShellExecutor.Open("ms-settings:");
+  }
   private void OnWifiSettings(object sender, RoutedEventArgs e)
     => OpenStatusSettings("ms-settings:network-wifi");
   private void OnNetworkSettings(object sender, RoutedEventArgs e)
@@ -320,7 +382,9 @@ public partial class TopBarWindow
     var current = input_source_;
     var target = application_window_;
     InputSourceSummary.Text = current is null
-      ? "当前应用没有可用的键盘布局。" : "当前：" + current.Name;
+      ? TranslationCatalog.Get("TopBar.InputSource.None", "当前应用没有可用的键盘布局。")
+      : TranslationCatalog.Format("TopBar.InputSource.SummaryFormat",
+        "当前：{0}", current.Name);
     InputSourceItems.Children.Clear();
     foreach (var source in sources)
     {
@@ -333,13 +397,15 @@ public partial class TopBarWindow
         IsEnabled = target != 0 && item.Handle != current?.Handle,
       };
       System.Windows.Automation.AutomationProperties.SetName(button,
-        "切换到 " + item.Name);
+        TranslationCatalog.Format("TopBar.InputSource.SwitchFormat",
+          "切换到 {0}", item.Name));
       button.Click += (_, _) =>
       {
         if (!InputSource.SwitchTo(target, item)) return;
         input_source_ = item;
         InputSourceTag.Text = item.Tag;
-        InputSourceButton.ToolTip = "输入法：" + item.Name;
+        InputSourceButton.ToolTip = TranslationCatalog.Format(
+          "TopBar.InputSource.ToolTipFormat", "输入法：{0}", item.Name);
         CloseStatusPanels();
       };
       InputSourceItems.Children.Add(button);
@@ -369,29 +435,162 @@ public partial class TopBarWindow
 
   private void ApplyBluetoothState(BluetoothState state)
   {
+    // 蓝牙控件已移入控制中心，顶部栏不再显示蓝牙按钮；
+    // 这里只同步图标的透明度与摘要，供控制中心复用状态。
     switch (state)
     {
       case BluetoothState.On:
         BluetoothIcon.Opacity = 1;
-        BluetoothButton.ToolTip = "蓝牙已打开";
-        BluetoothSummary.Text = "蓝牙已打开。";
-        BluetoothButton.Visibility = Visibility.Visible;
+        BluetoothButton.ToolTip = TranslationCatalog.Get("TopBar.Bluetooth.On", "蓝牙已打开");
+        BluetoothSummary.Text = TranslationCatalog.Get(
+          "TopBar.Bluetooth.OnSummary", "蓝牙已打开。");
         break;
       case BluetoothState.Off:
         BluetoothIcon.Opacity = .55;
-        BluetoothButton.ToolTip = "蓝牙已关闭";
-        BluetoothSummary.Text = "蓝牙已关闭。";
-        BluetoothButton.Visibility = Visibility.Visible;
+        BluetoothButton.ToolTip = TranslationCatalog.Get("TopBar.Bluetooth.Off", "蓝牙已关闭");
+        BluetoothSummary.Text = TranslationCatalog.Get(
+          "TopBar.Bluetooth.OffSummary", "蓝牙已关闭。");
         break;
       default:
-        BluetoothButton.Visibility = Visibility.Collapsed;
-        BluetoothSummary.Text = "没有可用的蓝牙适配器，或系统拒绝了访问。";
+        BluetoothSummary.Text = TranslationCatalog.Get(
+          "TopBar.Bluetooth.Unavailable", "没有可用的蓝牙适配器，或系统拒绝了访问。");
         break;
     }
   }
 
   private void OnBluetoothSettings(object sender, RoutedEventArgs e)
     => OpenStatusSettings("ms-settings:bluetooth");
+
+  private void OnControlWifi(object sender, RoutedEventArgs e)
+    => OpenStatusSettings("ms-settings:network-wifi");
+
+  private async void OnControlBluetooth(object sender, RoutedEventArgs e)
+  {
+    ControlBluetoothRow.IsEnabled = false;
+    try
+    {
+      var current = await BluetoothStatus.ReadAsync();
+      var target = current != BluetoothState.On;
+      var ok = await BluetoothStatus.SetStateAsync(target);
+      if (ok)
+      {
+        ApplyBluetoothState(target ? BluetoothState.On : BluetoothState.Off);
+        ControlBluetoothStatus.Text = target
+          ? TranslationCatalog.Get("TopBar.Common.On", "打开")
+          : TranslationCatalog.Get("TopBar.Common.Off", "关闭");
+      }
+      else
+      {
+        ControlBluetoothStatus.Text = TranslationCatalog.Get(
+          "TopBar.Common.ToggleFailed", "切换失败");
+      }
+    }
+    finally { ControlBluetoothRow.IsEnabled = true; }
+  }
+
+  private void OnBrightnessChanged(object sender,
+    RoutedPropertyChangedEventArgs<double> e)
+  {
+    if (control_center_loading_) return;
+    var level = (int)Math.Round(e.NewValue);
+    BrightnessReadout.Text = DisplayBrightness.Set(level)
+      ? $"{level}%"
+      : TranslationCatalog.Get("TopBar.Common.Unsupported", "不支持");
+  }
+
+  private void OnControlVolumeChanged(object sender,
+    RoutedPropertyChangedEventArgs<double> e)
+  {
+    if (control_center_loading_) return;
+    if (volume_ is null) return;
+    ControlVolumeReadout.Text = volume_.SetLevel((float)(e.NewValue / 100))
+      ? $"{e.NewValue:0}%"
+      : TranslationCatalog.Get("TopBar.Volume.DeviceUnavailable", "音频设备已不可用");
+  }
+
+  private void OnControlMuteChanged(object sender, RoutedEventArgs e)
+  {
+    if (control_center_loading_) return;
+    if (volume_ is not null
+      && !volume_.SetMuted(ControlMuteCheck.IsChecked == true))
+      ControlVolumeReadout.Text = TranslationCatalog.Get(
+        "TopBar.Volume.DeviceUnavailable", "音频设备已不可用");
+  }
+
+  /// <summary>打开控制中心时刷新所有控件状态。</summary>
+  internal void RefreshControlCenterStatus()
+  {
+    control_center_loading_ = true;
+    try
+    {
+      RefreshNetworkStatus();
+
+      // 蓝牙：异步读取，不阻塞界面
+      _ = RefreshBluetoothForControlCenterAsync();
+
+      // 亮度
+      var (supported, level) = DisplayBrightness.Read();
+      BrightnessSlider.IsEnabled = supported;
+      if (supported)
+      {
+        BrightnessSlider.Value = level;
+        BrightnessReadout.Text = $"{level}%";
+      }
+      else
+      {
+        BrightnessReadout.Text = TranslationCatalog.Get(
+          "TopBar.ControlCenter.BrightnessUnsupported", "显示器不支持亮度调节");
+      }
+
+      // 音量：复用 SystemVolume
+      var volume = SystemVolume.Open();
+      float vol = 0f;
+      bool muted = false;
+      var available = volume is not null
+        && volume.TryRead(out vol, out muted);
+      if (available)
+      {
+        ControlVolumeSlider.Value = vol * 100;
+        ControlMuteCheck.IsChecked = muted;
+        ControlVolumeReadout.Text = $"{ControlVolumeSlider.Value:0}%";
+      }
+      else
+      {
+        ControlVolumeReadout.Text = TranslationCatalog.Get(
+          "TopBar.Volume.NoDevice", "没有可用的播放设备");
+      }
+      ControlVolumeSlider.IsEnabled = ControlMuteCheck.IsEnabled = available;
+      volume_ = volume;
+    }
+    finally { control_center_loading_ = false; }
+  }
+
+  private async Task RefreshBluetoothForControlCenterAsync()
+  {
+    var state = await BluetoothStatus.ReadAsync().ConfigureAwait(false);
+    if (Dispatcher.HasShutdownStarted) return;
+    if (!Dispatcher.CheckAccess())
+    {
+      _ = Dispatcher.BeginInvoke((Action)(() => ApplyBluetoothForControlCenter(state)));
+      return;
+    }
+    ApplyBluetoothForControlCenter(state);
+  }
+
+  private void ApplyBluetoothForControlCenter(BluetoothState state)
+  {
+    ControlBluetoothStatus.Text = state == BluetoothState.On
+      ? TranslationCatalog.Get("TopBar.Common.On", "打开")
+      : state == BluetoothState.Off
+        ? TranslationCatalog.Get("TopBar.Common.Off", "关闭")
+        : TranslationCatalog.Get("TopBar.Common.Unavailable", "不可用");
+    ControlBluetoothRow.IsEnabled = state != BluetoothState.Unavailable;
+    ControlBluetoothDot.Fill = state == BluetoothState.On
+      ? new SolidColorBrush(Color.FromRgb(10, 132, 255))
+      : new SolidColorBrush(Color.FromArgb(90, 255, 255, 255));
+    // 同步顶栏蓝牙图标状态
+    ApplyBluetoothState(state);
+  }
 
   private void OpenStatusSettings(string uri)
   {

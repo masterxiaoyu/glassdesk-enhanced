@@ -4,6 +4,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using GlassDesk.Core.Input;
+using GlassDesk.Core.Localization;
 using GlassDesk.Platform.Input;
 
 namespace GlassDesk.Settings;
@@ -192,8 +193,13 @@ public sealed class ShortcutRecorder : Button, IDisposable
 
     private void RefreshDisplay()
     {
-        Content = IsRecording ? "请按下新的快捷键…"
-            : string.IsNullOrEmpty(Text) ? "未设置 · 点击录制" : HotkeyText.DisplayFormat(Text);
-        ToolTip = IsRecording ? "Esc 取消；Backspace / Delete 清除绑定" : "点击录制快捷键";
+        Content = IsRecording
+            ? TranslationCatalog.Get("Settings.Recorder.PressNew", "请按下新的快捷键…")
+            : string.IsNullOrEmpty(Text)
+                ? TranslationCatalog.Get("Settings.Recorder.Unset", "未设置 · 点击录制")
+                : HotkeyText.DisplayFormat(Text);
+        ToolTip = IsRecording
+            ? TranslationCatalog.Get("Settings.Recorder.CancelHint", "Esc 取消；Backspace / Delete 清除绑定")
+            : TranslationCatalog.Get("Settings.Recorder.ClickHint", "点击录制快捷键");
     }
 }

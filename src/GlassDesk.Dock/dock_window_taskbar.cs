@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using GlassDesk.Core.Localization;
 using GlassDesk.Core.Models.Settings;
 using GlassDesk.Platform;
 using GlassDesk.Platform.Shell;
@@ -84,7 +85,7 @@ public partial class DockWindow
     else
     {
       if (!WindowLocator.TryBringToForeground(window))
-        ShowFailureNotice("Windows 未允许切换到该窗口。");
+        ShowFailureNotice(TranslationCatalog.Get("Dock.Taskbar.SwitchDenied", "Windows 未允许切换到该窗口。"));
     }
   }
 
@@ -97,7 +98,7 @@ public partial class DockWindow
     menu.Opened += (_, _) => menu_handle =
       (PresentationSource.FromVisual(menu) as
         System.Windows.Interop.HwndSource)?.Handle ?? 0;
-    menu.Items.Add(MenuItem("切换到此窗口", () =>
+    menu.Items.Add(MenuItem(TranslationCatalog.Get("Dock.Taskbar.SwitchToWindow", "切换到此窗口"), () =>
       ActivateTaskbarWindow(tile.WindowHandle, false)));
     if (tile.WindowHandles.Count > 1 && _services is not null)
     {
@@ -106,11 +107,11 @@ public partial class DockWindow
         menu.Items.Add(MenuItem(window.Title, () =>
           ActivateTaskbarWindow(window.Handle, false)));
     }
-    menu.Items.Add(MenuItem("最小化", () =>
+    menu.Items.Add(MenuItem(TranslationCatalog.Get("Dock.Taskbar.Minimize", "最小化"), () =>
       WindowControl.Minimize(tile.WindowHandle)));
     menu.Items.Add(new Separator());
     // 发送关闭请求，保存确认仍由目标应用处理，不结束进程。
-    menu.Items.Add(MenuItem("关闭窗口", () =>
+    menu.Items.Add(MenuItem(TranslationCatalog.Get("Dock.Taskbar.CloseWindow", "关闭窗口"), () =>
       WindowControl.Close(tile.WindowHandle)));
     menu.Closed += (_, _) =>
     {

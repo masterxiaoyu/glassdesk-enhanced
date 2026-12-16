@@ -25,16 +25,16 @@ public static class WindowsShellCommands
 
   /// <summary>Win 键的按下或抬起事件。</summary>
   /// <remarks>
-  /// 左 Win 不是扩展键，右 Win 才是；扩展位必须和真实键盘保持一致。系统按扩展位区分左右
-  /// Win，若重放出的「按下」带了扩展位、而随后的真实「抬起」不带，系统会把它们当成两个
-  /// 不同的键，于是一个 Win 键永远停在按下状态：界面上的窗口切换打不开，之后每一次按键
-  /// 又都被当成 Win 组合键，Windows 快捷键也就等于全废。
+  /// 左、右 Win 都是扩展键，左右之分只在虚键码（0x5B / 0x5C）。低级钩子探针实测：真实键盘的
+  /// 左 Win 按下与抬起，LLKHF_EXTENDED 都是 1。补回的扩展位必须和随后的真实「抬起」一致，
+  /// 若重放出的「按下」不带扩展位、而真实「抬起」带，系统会把它们当成两个不同的键，于是一个
+  /// Win 键永远停在按下状态：界面上的窗口切换打不开，之后每一次按键又都被当成 Win 组合键，
+  /// Windows 快捷键也就等于全废。
   /// </remarks>
   /// <param name="right">true 表示右 Win，false 表示左 Win。</param>
   /// <param name="up">true 表示抬起，false 表示按下。</param>
   internal static (ushort Key, uint Flags) WindowsKey(bool right, bool up) =>
-    (right ? (ushort)0x5C : (ushort)0x5B,
-      (uint)((right ? 1 : 0) | (up ? 2 : 0)));
+    (right ? (ushort)0x5C : (ushort)0x5B, (uint)(1 | (up ? 2 : 0)));
 
   /// <summary>
   /// 向前台窗口投递一个组合键，供兜底菜单里的编辑与视图命令使用。

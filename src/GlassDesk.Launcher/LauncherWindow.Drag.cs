@@ -4,6 +4,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using GlassDesk.AppServices;
+using GlassDesk.Core.Localization;
 using GlassDesk.Core.Models;
 using GlassDesk.Core.Storage;
 
@@ -205,7 +206,7 @@ public partial class LauncherWindow
                 var exchange = (e.KeyStates & DragDropKeyStates.AltKey) != 0;
                 if (!ApplyFolderDrop(point, exchange)) PlaceIconAtPointer(point, exchange, true);
                 _dropCommitted = _workspace.Commit(_dragEdit);
-                if (!_dropCommitted) ShowNotice("拖拽期间布局或应用库已变化，请重试。");
+                if (!_dropCommitted) ShowNotice(TranslationCatalog.Get("Launcher.Notice.DragLayoutChanged", "拖拽期间布局或应用库已变化，请重试。"));
                 e.Effects = _dropCommitted ? DragDropEffects.Move : DragDropEffects.None;
                 return;
             }
@@ -223,11 +224,11 @@ public partial class LauncherWindow
             var index = targetIndex + (placeAfter ? 1 : 0);
             _dragEdit.Draft = LauncherLayoutEditor.Move(_dragEdit.Draft, source, _view.Page, index, _view.Capacity);
             _dropCommitted = _workspace.Commit(_dragEdit);
-            if (!_dropCommitted) ShowNotice("拖拽期间布局或应用库已变化，请重试。");
+            if (!_dropCommitted) ShowNotice(TranslationCatalog.Get("Launcher.Notice.DragLayoutChanged", "拖拽期间布局或应用库已变化，请重试。"));
         }
         catch (Exception ex) when (ex is StorageException or InvalidOperationException or ArgumentException)
         {
-            ShowNotice("拖拽未保存，原布局已恢复：" + ex.Message);
+            ShowNotice(TranslationCatalog.Get("Launcher.Notice.DragSaveFailed", "拖拽未保存，原布局已恢复：") + ex.Message);
         }
         finally { e.Handled = true; }
     }
@@ -257,12 +258,12 @@ public partial class LauncherWindow
         {
             _dragEdit.Draft = LauncherLayoutEditor.RemoveShortcut(_dragEdit.Draft, source, _view.Capacity);
             _dropCommitted = _workspace.Commit(_dragEdit);
-            if (!_dropCommitted) ShowNotice("拖拽期间布局或应用库已变化，请重试。");
-            else ShowNotice("已从启动台移除，需要时可重新添加。", autoDismiss: true);
+            if (!_dropCommitted) ShowNotice(TranslationCatalog.Get("Launcher.Notice.DragLayoutChanged", "拖拽期间布局或应用库已变化，请重试。"));
+            else ShowNotice(TranslationCatalog.Get("Launcher.Notice.RemovedFromLauncher", "已从启动台移除，需要时可重新添加。"), autoDismiss: true);
         }
         catch (Exception ex) when (ex is StorageException or InvalidOperationException or ArgumentException)
         {
-            ShowNotice("未能从启动台移除，原布局已恢复：" + ex.Message);
+            ShowNotice(TranslationCatalog.Get("Launcher.Notice.RemoveFailed", "未能从启动台移除，原布局已恢复：") + ex.Message);
         }
     }
 

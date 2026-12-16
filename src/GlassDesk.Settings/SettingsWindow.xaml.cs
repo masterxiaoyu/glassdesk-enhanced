@@ -1,7 +1,9 @@
+using System.ComponentModel;
 using System.Globalization;
 using System.Text;
 using System.Windows;
 using System.Windows.Input;
+using GlassDesk.Core.Localization;
 using GlassDesk.Core.Models.Settings;
 using GlassDesk.Core.Storage;
 using GlassDesk.Platform;
@@ -28,9 +30,9 @@ public partial class SettingsWindow : GlassWindow
 
     public static readonly DependencyProperty PlannedPagesProperty = DependencyProperty.Register(
         nameof(PlannedPages),
-        typeof(IReadOnlyList<string>),
+        typeof(IReadOnlyList<SettingsPageItem>),
         typeof(SettingsWindow),
-        new PropertyMetadata(Array.Empty<string>()));
+        new PropertyMetadata(Array.Empty<SettingsPageItem>()));
 
     private GlassDeskDataStore? _dataStore;
     private StartupRegistration? _startupRegistration;
@@ -48,6 +50,12 @@ public partial class SettingsWindow : GlassWindow
 
     public event EventHandler<LauncherSettings>? LauncherSettingsChanged;
 
+    /// <summary>桌面小组件开关变化后通知宿主立即显示或隐藏窗口。</summary>
+    public event EventHandler? WidgetSettingsChanged;
+
+    /// <summary>台前调度开关变化后通知宿主立即显示或隐藏窗口栏。</summary>
+    public event EventHandler? StageManagerSettingsChanged;
+
     public SettingsWindow()
     {
         _loadingAppearanceControls = true;
@@ -55,7 +63,6 @@ public partial class SettingsWindow : GlassWindow
         {
             InitializeComponent();
             AutostartCheck.IsEnabled = false;
-            Title = "GlassDesk 设置中心";
         }
         finally
         {
@@ -63,19 +70,21 @@ public partial class SettingsWindow : GlassWindow
         }
 
         _sectionHeadings = [AppearanceSectionHeading, DockSectionHeading, LauncherSectionHeading,
-            ShortcutsSectionHeading, PerformanceSectionHeading, DesktopSectionHeading, BackupSectionHeading,
-            SponsorshipSectionHeading, AboutSectionHeading];
+            ShortcutsSectionHeading, PerformanceSectionHeading, DesktopSectionHeading, WidgetSectionHeading,
+            StageManagerSectionHeading, BackupSectionHeading, SponsorshipSectionHeading, AboutSectionHeading];
         PlannedPages =
         [
-            "外观",
-            "Dock",
-            "启动台",
-            "快捷操作",
-            "性能",
-            "桌面",
-            "备份恢复",
-            "赞助支持",
-            "关于",
+            new SettingsPageItem("外观", "Settings.Page.Appearance"),
+            new SettingsPageItem("Dock", "Settings.Page.Dock"),
+            new SettingsPageItem("启动台", "Settings.Page.Launcher"),
+            new SettingsPageItem("快捷操作", "Settings.Page.Shortcuts"),
+            new SettingsPageItem("性能", "Settings.Page.Performance"),
+            new SettingsPageItem("桌面", "Settings.Page.Desktop"),
+            new SettingsPageItem("小组件", "Settings.Page.Widgets"),
+            new SettingsPageItem("台前调度", "Settings.Page.StageManager"),
+            new SettingsPageItem("备份恢复", "Settings.Page.Backup"),
+            new SettingsPageItem("赞助支持", "Settings.Page.Sponsorship"),
+            new SettingsPageItem("关于", "Settings.Page.About"),
         ];
         ResetPageButton.IsEnabled = false;
         LoadSponsorshipCodes();
@@ -83,16 +92,19 @@ public partial class SettingsWindow : GlassWindow
 
     private void OnSettingsWindowLoaded(object sender, RoutedEventArgs e) => SyncCategoryFromScroll();
 
-    private bool CanResetSelectedPage => SettingsPageList.SelectedItem is string page
-        && page is "外观" or "Dock" or "启动台" or "快捷操作" or "性能" or "桌面";
+    /// <summary>左侧选中页的业务键；非可重置页时为空串。</summary>
+    private string SelectedPageKey => SettingsPageList.SelectedItem is SettingsPageItem page ? page.Key : "";
+
+    private bool CanResetSelectedPage => SelectedPageKey
+        is "外观" or "Dock" or "启动台" or "快捷操作" or "性能" or "桌面" or "小组件" or "台前调度";
 
     private void UpdateResetPageButton() => ResetPageButton.IsEnabled = SettingsPageList.IsEnabled
         && _dataStore is not null && CanResetSelectedPage;
 
-    /// <summary>计划书为设置中心固定的页面名称。</summary>
-    public IReadOnlyList<string> PlannedPages
+    /// <summary>计划书为设置中心固定的页面名称。业务键固定，显示名跟随界面语言。</summary>
+    public IReadOnlyList<SettingsPageItem> PlannedPages
     {
-        get => (IReadOnlyList<string>)GetValue(PlannedPagesProperty);
+        get => (IReadOnlyList<SettingsPageItem>)GetValue(PlannedPagesProperty);
         private set => SetValue(PlannedPagesProperty, value);
     }
 
@@ -114,6 +126,8 @@ public partial class SettingsWindow : GlassWindow
         LoadInteractionControls();
         LoadPerformanceControls();
         LoadDesktopStatus();
+        LoadWidgetControls();
+        LoadStageManagerControls();
         RefreshDiagnostics(loadReport);
     }
 
@@ -125,7 +139,8 @@ public partial class SettingsWindow : GlassWindow
 
         _startupRegistration = registration;
         _startupExecutablePath = executablePath;
-        AutostartExecutableText.Text = "当前程序：" + executablePath;
+        AutostartExecutableText.Text = TranslationCatalog.Get(
+            "Settings.About.Autostart.CurrentProgram", "当前程序：") + executablePath;
         RefreshStartupRegistration();
     }
 
@@ -145,7 +160,8 @@ public partial class SettingsWindow : GlassWindow
             {
                 AutostartCheck.IsChecked = false;
                 AutostartCheck.IsEnabled = false;
-                AutostartStatus.Text = "当前程序的启动注册状态尚不可用。";
+                AutostartStatus.Text = TranslationCatalog.Get(
+                    "Settings.About.Autostart.Unavailable", "当前程序的启动注册状态尚不可用。");
                 return;
             }
 
@@ -154,10 +170,15 @@ public partial class SettingsWindow : GlassWindow
             AutostartCheck.IsEnabled = status.State is StartupRegistrationState.Missing or StartupRegistrationState.Owned;
             AutostartStatus.Text = status.State switch
             {
-                StartupRegistrationState.Missing => "未注册；默认关闭。",
-                StartupRegistrationState.Owned => "已启用当前用户登录启动；可通过此开关关闭。",
-                StartupRegistrationState.OtherTarget => "同名启动项指向其它位置；为保护其它副本，此处不会覆盖或删除它。",
-                _ => "无法读取或校验当前用户登录项：" + (status.Error ?? "原因未知。"),
+                StartupRegistrationState.Missing => TranslationCatalog.Get(
+                    "Settings.About.Autostart.Missing", "未注册；默认关闭。"),
+                StartupRegistrationState.Owned => TranslationCatalog.Get(
+                    "Settings.About.Autostart.Owned", "已启用当前用户登录启动；可通过此开关关闭。"),
+                StartupRegistrationState.OtherTarget => TranslationCatalog.Get(
+                    "Settings.About.Autostart.OtherTarget",
+                    "同名启动项指向其它位置；为保护其它副本，此处不会覆盖或删除它。"),
+                _ => TranslationCatalog.Get("Settings.About.Autostart.ReadFailed", "无法读取或校验当前用户登录项：")
+                    + (status.Error ?? TranslationCatalog.Get("Settings.About.Autostart.UnknownReason", "原因未知。")),
             };
         }
         finally
@@ -188,8 +209,12 @@ public partial class SettingsWindow : GlassWindow
         RefreshStartupRegistration();
         if (!result.Succeeded)
         {
-            AutostartStatus.Text = "未能更改登录启动项：" + (result.Error ?? "未知错误。")
-                + Environment.NewLine + "当前实际状态：" + AutostartStatus.Text;
+            AutostartStatus.Text = TranslationCatalog.Get(
+                    "Settings.About.Autostart.ChangeFailed", "未能更改登录启动项：")
+                + (result.Error ?? TranslationCatalog.Get("Settings.About.Autostart.UnknownError", "未知错误。"))
+                + Environment.NewLine
+                + TranslationCatalog.Get("Settings.About.Autostart.ActualState", "当前实际状态：")
+                + AutostartStatus.Text;
         }
     }
 
@@ -211,7 +236,10 @@ public partial class SettingsWindow : GlassWindow
             TopBarDoubleClickDesktopCheck.IsChecked = dock.TopBarDoubleClickDesktop;
             TopBarApplicationMenusCheck.IsChecked = dock.TopBarShowApplicationMenus;
             DockScaleSlider.Value = dock.SizeScale;
-            DockScaleReadout.Text = $"{dock.SizeScale:P0} · 图标 {48 * dock.SizeScale:0} DIP";
+            DockScaleReadout.Text = TranslationCatalog.Format("Settings.Dock.Scale.Readout",
+                "{0} · 图标 {1} 逻辑像素",
+                dock.SizeScale.ToString("P0", CultureInfo.CurrentCulture),
+                (48 * dock.SizeScale).ToString("0", CultureInfo.CurrentCulture));
             DockPlacementCombo.SelectedIndex = (int)dock.Placement;
             var display = PrimaryDisplaySession is { IsAvailable: true } session
                 ? session.Display
@@ -235,15 +263,17 @@ public partial class SettingsWindow : GlassWindow
                 ? Math.Clamp(dock.FrameLengthDip, minimum, maximum)
                 : minimum;
             DockFrameLengthReadout.Text = dock.FrameLengthDip > 0
-                ? $"长度：{DockFrameLengthSlider.Value:0} DIP"
-                : "自适应内容宽度";
+                ? TranslationCatalog.Format("Settings.Dock.FrameLength.Readout", "长度：{0} 逻辑像素",
+                    DockFrameLengthSlider.Value.ToString("0", CultureInfo.CurrentCulture))
+                : TranslationCatalog.Get("Settings.Dock.FitContentWidth", "自适应内容宽度");
             _dockValuesOutOfRange = !Enum.IsDefined(dock.Placement)
                 || !Within(dock.OffsetX, -200, 200) || !Within(dock.OffsetY, -200, 200)
                 || !frameLengthValid;
             DockOffsetXSlider.Value = Coerce(dock.OffsetX, -200, 200);
             DockOffsetYSlider.Value = Coerce(dock.OffsetY, -200, 200);
             DockSettingsStatus.Text = _dockValuesOutOfRange
-                ? "配置文件中有超出支持范围的数值，已显示为最近的可用值；请先恢复当前页默认，避免覆盖原数据。"
+                ? TranslationCatalog.Get("Settings.Dock.OutOfRange",
+                    "配置文件中有超出支持范围的数值，已显示为最近的可用值；请先恢复当前页默认，避免覆盖原数据。")
                 : "";
         }
         finally { _loadingDockControls = false; }
@@ -265,8 +295,9 @@ public partial class SettingsWindow : GlassWindow
             LauncherFocusSearchCheck.IsChecked = settings.FocusSearchOnOpen;
             LauncherRememberPageCheck.IsChecked = settings.RememberLastPage;
             LauncherSettingsStatus.Text = _launcherValuesOutOfRange
-                ? "配置文件中的网格数值超出支持范围，已显示为最近的可用值；请先恢复当前页默认，避免覆盖原数据。"
-                : "修改后立即保存并应用到启动台。";
+                ? TranslationCatalog.Get("Settings.Launcher.OutOfRange",
+                    "配置文件中的网格数值超出支持范围，已显示为最近的可用值；请先恢复当前页默认，避免覆盖原数据。")
+                : TranslationCatalog.Get("Settings.Launcher.SavedImmediately", "修改后立即保存并应用到启动台。");
         }
         finally { _loadingLauncherControls = false; }
     }
@@ -292,7 +323,7 @@ public partial class SettingsWindow : GlassWindow
         if (validationError is not null)
         {
             LoadLauncherControls();
-            LauncherSettingsStatus.Text = "设置无效，未保存：" + validationError;
+            LauncherSettingsStatus.Text = TranslationCatalog.Get("Settings.Invalid.NotSaved", "设置无效，未保存：") + validationError;
             return;
         }
         if (old.Rows == next.Rows && old.Columns == next.Columns && old.FullscreenMode == next.FullscreenMode
@@ -302,13 +333,15 @@ public partial class SettingsWindow : GlassWindow
             current.Launcher = next;
             _dataStore.Settings.Save();
             LauncherSettingsChanged?.Invoke(this, next);
-            LauncherSettingsStatus.Text = $"已保存：{next.Rows} 行 × {next.Columns} 列。";
+            LauncherSettingsStatus.Text = TranslationCatalog.Format("Settings.Launcher.Saved",
+                "已保存：{0} 行 × {1} 列。", next.Rows, next.Columns);
         }
         catch (Exception ex)
         {
             current.Launcher = old;
             LoadLauncherControls();
-            LauncherSettingsStatus.Text = "保存失败，已恢复原设置：" + ex.Message;
+            LauncherSettingsStatus.Text = TranslationCatalog.Get(
+                "Settings.SaveFailed.Restored", "保存失败，已恢复原设置：") + ex.Message;
         }
     }
 
@@ -409,7 +442,7 @@ public partial class SettingsWindow : GlassWindow
         if (validationError is not null)
         {
             LoadDockControls();
-            DockSettingsStatus.Text = "设置无效，未保存：" + validationError;
+            DockSettingsStatus.Text = TranslationCatalog.Get("Settings.Invalid.NotSaved", "设置无效，未保存：") + validationError;
             return;
         }
 
@@ -422,17 +455,20 @@ public partial class SettingsWindow : GlassWindow
             if (Math.Abs(previousCorner - current.Appearance.DockCornerRadius) > 0.001)
                 ThemeService.Current?.Update(current.Appearance);
             DockFrameLengthReadout.Text = next.FrameLengthDip > 0
-                ? $"长度：{DockFrameLengthSlider.Value:0} DIP"
-                : "自适应内容宽度";
+                ? TranslationCatalog.Format("Settings.Dock.FrameLength.Readout", "长度：{0} 逻辑像素",
+                    DockFrameLengthSlider.Value.ToString("0", CultureInfo.CurrentCulture))
+                : TranslationCatalog.Get("Settings.Dock.FitContentWidth", "自适应内容宽度");
             LoadDockControls();
-            DockSettingsStatus.Text = $"已保存 · 缩放比例 {next.SizeScale:P0}";
+            DockSettingsStatus.Text = TranslationCatalog.Format("Settings.Dock.Saved",
+                "已保存 · 缩放比例 {0}", next.SizeScale.ToString("P0", CultureInfo.CurrentCulture));
         }
         catch (Exception ex)
         {
             current.Dock = previousDock;
             current.Appearance.DockCornerRadius = previousCorner;
             LoadDockControls();
-            DockSettingsStatus.Text = "保存失败，已恢复原设置：" + ex.Message;
+            DockSettingsStatus.Text = TranslationCatalog.Get(
+                "Settings.SaveFailed.Restored", "保存失败，已恢复原设置：") + ex.Message;
         }
     }
 
@@ -454,26 +490,39 @@ public partial class SettingsWindow : GlassWindow
         var culture = CultureInfo.InvariantCulture;
         var builder = new StringBuilder();
 
-        builder.AppendLine(culture, $"Windows：{WindowsCapabilities.OsVersion}（Build {WindowsCapabilities.BuildNumber}）");
+        builder.AppendLine(TranslationCatalog.FormatInvariant(
+            "Settings.Diagnostics.Os", "Windows：{0}（Build {1}）",
+            WindowsCapabilities.OsVersion, WindowsCapabilities.BuildNumber));
 
         if (theme is not null)
         {
-            builder.AppendLine(culture, $"主题：{(theme.IsDark ? "深色" : "浅色")}");
-            builder.AppendLine(culture, $"面板：{(theme.UseOpaquePanels ? "不透明" : "半透明玻璃")}");
-            builder.AppendLine(culture, $"动画：{(theme.AnimationsEnabled ? "开启" : "已减少")}");
+            builder.AppendLine(TranslationCatalog.FormatInvariant("Settings.Diagnostics.Theme", "主题：{0}",
+                TranslationCatalog.Get(theme.IsDark ? "Settings.Diagnostics.Dark" : "Settings.Diagnostics.Light",
+                    theme.IsDark ? "深色" : "浅色")));
+            builder.AppendLine(TranslationCatalog.FormatInvariant("Settings.Diagnostics.Panel", "面板：{0}",
+                TranslationCatalog.Get(theme.UseOpaquePanels ? "Settings.Diagnostics.PanelOpaque" : "Settings.Diagnostics.PanelGlass",
+                    theme.UseOpaquePanels ? "不透明" : "半透明玻璃")));
+            builder.AppendLine(TranslationCatalog.FormatInvariant("Settings.Diagnostics.Animation", "动画：{0}",
+                TranslationCatalog.Get(theme.AnimationsEnabled ? "Settings.Diagnostics.AnimationOn" : "Settings.Diagnostics.AnimationReduced",
+                    theme.AnimationsEnabled ? "开启" : "已减少")));
         }
 
-        builder.AppendLine(culture, $"窗口材质：{(SurfaceMode == GlassSurfaceMode.Acrylic ? "亚克力背景模糊" : "半透明")}");
+        builder.AppendLine(TranslationCatalog.FormatInvariant("Settings.Diagnostics.WindowMaterial", "窗口材质：{0}",
+            TranslationCatalog.Get(SurfaceMode == GlassSurfaceMode.Acrylic
+                    ? "Settings.Diagnostics.MaterialAcrylic" : "Settings.Diagnostics.MaterialTranslucent",
+                SurfaceMode == GlassSurfaceMode.Acrylic ? "亚克力背景模糊" : "半透明")));
 
         if (_dataStore is not null)
         {
-            builder.AppendLine(culture, $"数据目录：{_dataStore.Paths.RootDirectory}");
-            builder.AppendLine(culture, $"应用库条目：{_dataStore.Library.Items.Count}");
+            builder.AppendLine(TranslationCatalog.FormatInvariant("Settings.Diagnostics.DataDirectory", "数据目录：{0}",
+                _dataStore.Paths.RootDirectory));
+            builder.AppendLine(TranslationCatalog.FormatInvariant("Settings.Diagnostics.LibraryItems", "应用库条目：{0}",
+                _dataStore.Library.Items.Count));
 
             if (loadReport?.HasNotices == true)
             {
                 builder.AppendLine();
-                builder.AppendLine("数据加载提示：");
+                builder.AppendLine(TranslationCatalog.Get("Settings.Diagnostics.LoadNotices", "数据加载提示："));
                 foreach (var notice in loadReport.Notices)
                 {
                     builder.AppendLine(culture, $"· {notice}");
@@ -482,6 +531,21 @@ public partial class SettingsWindow : GlassWindow
         }
 
         DiagnosticsText.Text = builder.ToString().TrimEnd();
+    }
+
+    /// <summary>
+    /// 界面语言切换后刷新由代码写入的文案。XAML 里 <c>{localization:Tr}</c> 生成的绑定会自行刷新，
+    /// 这里只补上代码赋值的部分：导航页名、启动项状态、环境报告与各处读值。
+    /// </summary>
+    public void RefreshLocalizedText()
+    {
+        foreach (var page in PlannedPages) page.RefreshDisplayName();
+        RefreshStartupRegistration();
+        RefreshDiagnostics();
+        LoadDockControls();
+        LoadLauncherControls();
+        LoadDesktopStatus();
+        if (_installationInfo is not null) AttachInstallation(_installationInfo);
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -502,4 +566,32 @@ public partial class SettingsWindow : GlassWindow
     }
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
+}
+
+/// <summary>
+/// 设置中心左侧导航的一项。<see cref="Key"/> 是业务页键，设置页编辑逻辑按它比较；
+/// <see cref="DisplayName"/> 跟随界面语言，只用于显示。
+/// </summary>
+public sealed class SettingsPageItem : INotifyPropertyChanged
+{
+    private readonly string _translationKey;
+
+    internal SettingsPageItem(string key, string translationKey)
+    {
+        Key = key;
+        _translationKey = translationKey;
+    }
+
+    /// <summary>业务页键，不随界面语言变化。</summary>
+    public string Key { get; }
+
+    /// <summary>列表显示的页面名，跟随界面语言。</summary>
+    public string DisplayName => TranslationCatalog.Get(_translationKey);
+
+    /// <inheritdoc />
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>界面语言变化后让绑定重新取值。</summary>
+    internal void RefreshDisplayName()
+        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DisplayName)));
 }

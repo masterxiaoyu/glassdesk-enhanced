@@ -4,11 +4,13 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using Microsoft.Win32;
 using GlassDesk.Core.Input;
+using GlassDesk.Core.Localization;
 using GlassDesk.Core.Models;
 using GlassDesk.Core.Models.Settings;
 using GlassDesk.Platform;
 using GlassDesk.Platform.Installation;
 using GlassDesk.Platform.Shell;
+using GlassDesk.UI.Localization;
 using GlassDesk.UI.Settings;
 using GlassDesk.UI.Theming;
 
@@ -21,6 +23,8 @@ public partial class SettingsWindow
     private Func<bool?>? _desktopIconsRead;
     private Func<bool, string?>? _desktopIconsSet;
     private bool _loadingTaskbarControls;
+    private bool _loadingWidgetControls;
+    private bool _loadingStageManagerControls;
     private bool loading_win_key_control_;
 
     /// <summary>应用快捷操作和显示器设置并负责持久化。返回错误说明；null 表示成功。</summary>
@@ -43,9 +47,12 @@ public partial class SettingsWindow
         UninstallButton.IsEnabled = installationInfo.State == InstallationState.VerifiedInstalled;
         InstallationStatus.Text = installationInfo.State switch
         {
-            InstallationState.Portable => "便携版",
-            InstallationState.VerifiedInstalled => "已安装 · 卸载时保留用户数据",
-            _ => "安装登记不完整或与当前程序不匹配，已停用卸载入口。" + Environment.NewLine + installationInfo.Error,
+            InstallationState.Portable => TranslationCatalog.Get("Settings.Install.Portable", "便携版"),
+            InstallationState.VerifiedInstalled => TranslationCatalog.Get(
+                "Settings.Install.Installed", "已安装 · 卸载时保留用户数据"),
+            _ => TranslationCatalog.Get("Settings.Install.Invalid",
+                     "安装登记不完整或与当前程序不匹配，已停用卸载入口。")
+                 + Environment.NewLine + installationInfo.Error,
         };
     }
 
@@ -59,7 +66,8 @@ public partial class SettingsWindow
     /// <summary>报告启动卸载程序失败并允许用户稍后重试。</summary>
     public void ShowUninstallLaunchError(string message)
     {
-        InstallationStatus.Text = "无法启动已核验的卸载程序：" + message;
+        InstallationStatus.Text = TranslationCatalog.Get(
+            "Settings.Uninstall.LaunchFailed", "无法启动已核验的卸载程序：") + message;
         UninstallButton.IsEnabled = _installationInfo?.State == InstallationState.VerifiedInstalled;
     }
 
@@ -96,6 +104,12 @@ public partial class SettingsWindow
         try
         {
             var appearance = _dataStore.Settings.Current.Appearance;
+            LanguageCombo.SelectedIndex = appearance.Language switch
+            {
+                AppLanguage.SimplifiedChinese => 1,
+                AppLanguage.English => 2,
+                _ => 0,
+            };
             AppearanceMaterialCombo.SelectedIndex = appearance.GlassMaterial == GlassMaterialMode.FrostedGlass ? 1 : 0;
             LaunchpadIconStyleCombo.SelectedIndex = appearance.LaunchpadIconFilled ? 0 : 1;
             DockTransparencySlider.Value = appearance.DockGlassTransparency;
@@ -121,10 +135,24 @@ public partial class SettingsWindow
             ? GlassMaterialMode.FrostedGlass : GlassMaterialMode.AndroidLiquidGlass;
         current.Appearance.ReduceMotion = ReduceMotionCheck.IsChecked == true;
         current.Appearance.LaunchpadIconFilled = LaunchpadIconStyleCombo.SelectedIndex != 1;
+        current.Appearance.Language = LanguageCombo.SelectedIndex switch
+        {
+            1 => AppLanguage.SimplifiedChinese,
+            2 => AppLanguage.English,
+            _ => AppLanguage.System,
+        };
         SavePageSnapshot(snapshot, "外观", AppearanceStatus);
         // A failed save replaces Appearance; the live theme must follow the restored snapshot.
         if (ThemeService.Current is { } theme && !ReferenceEquals(theme.Appearance, current.Appearance))
             theme.Update(current.Appearance);
+        // 语言按落盘后的取值生效：保存失败时已回滚，这里读到的是恢复后的值。
+        // 也因此语言与当前生效值不同就意味着保存成功——用来判断状态行要不要改写。
+        var languageChanged = current.Appearance.Language != TranslationCatalog.Current;
+        TranslationSource.Instance.Apply(current.Appearance.Language);
+        if (!languageChanged) return;
+        RefreshLocalizedText();
+        // 状态行是在语言生效前写入的，用新语言重写一次。
+        AppearanceStatus.Text = TranslationCatalog.Get("Settings.Saved.Applied", "已保存并应用。");
     }
 
     private void OnAppearanceSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -171,14 +199,23 @@ public partial class SettingsWindow
         }
         catch (Exception ex)
         {
-            InteractionSettingsStatus.Text = "读取快捷操作设置失败：" + ex.Message;
+            InteractionSettingsStatus.Text = TranslationCatalog.Get(
+                "Settings.Shortcuts.ReadFailed", "读取快捷操作设置失败：") + ex.Message;
         }
     }
 
     private void OnApplyInteractionSettingsClick(object sender, RoutedEventArgs e)
     {
-        if (_dataStore is null) { InteractionSettingsStatus.Text = "设置数据尚未加载。"; return; }
-        if (InteractionSettingsApply is null) { InteractionSettingsStatus.Text = "运行服务未连接，未保存更改。"; return; }
+        if (_dataStore is null)
+        {
+            InteractionSettingsStatus.Text = TranslationCatalog.Get("Settings.Data.NotLoaded", "设置数据尚未加载。");
+            return;
+        }
+        if (InteractionSettingsApply is null)
+        {
+            InteractionSettingsStatus.Text = TranslationCatalog.Get("Settings.Shortcuts.NoRuntime", "运行服务未连接，未保存更改。");
+            return;
+        }
         if (!TryReadHotkey(ToggleLauncherHotkeyBox, out var toggle)
             || !TryReadHotkey(NextPageHotkeyBox, out var next) || !TryReadHotkey(PreviousPageHotkeyBox, out var previous)
             || !TryReadHotkey(ToggleDesktopIconsHotkeyBox, out var icons)
@@ -201,23 +238,31 @@ public partial class SettingsWindow
         candidate.Shortcuts = shortcuts;
         candidate.Display = display;
         var validationError = SettingsPageEditor.Validate(candidate);
-        if (validationError is not null) { LoadInteractionControls(); InteractionSettingsStatus.Text = "设置无效：" + validationError; return; }
+        if (validationError is not null)
+        {
+            LoadInteractionControls();
+            InteractionSettingsStatus.Text = TranslationCatalog.Get("Settings.Shortcuts.Invalid", "设置无效：") + validationError;
+            return;
+        }
         try
         {
             var error = InteractionSettingsApply(shortcuts, display);
             if (error is not null)
             {
                 LoadInteractionControls();
-                InteractionSettingsStatus.Text = "应用失败，已恢复原设置：" + error;
+                InteractionSettingsStatus.Text = TranslationCatalog.Get(
+                    "Settings.Shortcuts.ApplyFailed", "应用失败，已恢复原设置：") + error;
                 return;
             }
             LoadInteractionControls();
-            InteractionSettingsStatus.Text = "快捷操作设置已应用并保存。";
+            InteractionSettingsStatus.Text = TranslationCatalog.Get(
+                "Settings.Shortcuts.Applied", "快捷操作设置已应用并保存。");
         }
         catch (Exception ex)
         {
             LoadInteractionControls();
-            InteractionSettingsStatus.Text = "应用失败，已恢复原设置：" + ex.Message;
+            InteractionSettingsStatus.Text = TranslationCatalog.Get(
+                "Settings.Shortcuts.ApplyFailed", "应用失败，已恢复原设置：") + ex.Message;
         }
     }
 
@@ -257,7 +302,8 @@ public partial class SettingsWindow
     private bool TryReadHotkey(ShortcutRecorder box, out HotkeyDefinition value)
     {
         if (HotkeyText.TryParse(box.Text, out value, out var error)) return true;
-        InteractionSettingsStatus.Text = $"{AutomationProperties.GetName(box)}无法识别：{error}";
+        InteractionSettingsStatus.Text = TranslationCatalog.Format("Settings.Shortcut.CannotRecognize",
+            "{0}无法识别：{1}", AutomationProperties.GetName(box), error);
         box.Focus();
         return false;
     }
@@ -269,14 +315,17 @@ public partial class SettingsWindow
         catch (Exception ex)
         {
             DesktopIconsToggleButton.IsEnabled = false;
-            DesktopSettingsStatus.Text = "读取桌面图标状态失败：" + ex.Message;
+            DesktopSettingsStatus.Text = TranslationCatalog.Get(
+                "Settings.Desktop.ReadFailed", "读取桌面图标状态失败：") + ex.Message;
             LoadTaskbarStatus();
             return;
         }
         DesktopIconsToggleButton.IsEnabled = state.HasValue && DesktopIconsSet is not null;
         DesktopSettingsStatus.Text = state.HasValue
-            ? $"当前桌面图标：{(state.Value ? "显示" : "隐藏")}。"
-            : "当前环境不支持读取或切换桌面图标。";
+            ? TranslationCatalog.Format("Settings.Desktop.Current", "当前桌面图标：{0}。",
+                TranslationCatalog.Get(state.Value ? "Settings.Desktop.Shown" : "Settings.Desktop.Hidden",
+                    state.Value ? "显示" : "隐藏"))
+            : TranslationCatalog.Get("Settings.Desktop.Unsupported", "当前环境不支持读取或切换桌面图标。");
         LoadTaskbarStatus();
     }
 
@@ -289,17 +338,22 @@ public partial class SettingsWindow
             TaskbarAutoHideCheck.IsEnabled = auto_hide.HasValue;
             TaskbarAutoHideCheck.IsChecked = auto_hide == true;
             TaskbarAutoHideStatus.Text = auto_hide.HasValue
-                ? $"当前自动隐藏：{(auto_hide.Value ? "开启" : "关闭")}。"
-                : "Explorer 任务栏尚未就绪，暂时无法切换自动隐藏。";
+                ? TranslationCatalog.Format("Settings.Desktop.Taskbar.AutoHideCurrent", "当前自动隐藏：{0}。",
+                    TranslationCatalog.Get(auto_hide.Value ? "Settings.On" : "Settings.Off",
+                        auto_hide.Value ? "开启" : "关闭"))
+                : TranslationCatalog.Get("Settings.Desktop.Taskbar.NotReady",
+                    "Explorer 任务栏尚未就绪，暂时无法切换自动隐藏。");
 
             var position = TaskbarSystemSettings.ReadPosition();
             TaskbarPositionStatus.Text = position is null
-                ? "当前主任务栏位置：无法读取。"
-                : $"当前主任务栏位置：{position}。";
-            SystemTransparencyStatus.Text =
-                SystemThemeReader.IsTransparencyEnabled()
-                ? "Windows 透明效果：开启。"
-                : "Windows 透明效果：关闭。";
+                ? TranslationCatalog.Get("Settings.Desktop.Taskbar.PositionUnknown", "当前主任务栏位置：无法读取。")
+                : TranslationCatalog.Format("Settings.Desktop.Taskbar.Position", "当前主任务栏位置：{0}。", position);
+            var transparent = SystemThemeReader.IsTransparencyEnabled();
+            SystemTransparencyStatus.Text = TranslationCatalog.Get(
+                transparent
+                    ? "Settings.Desktop.Taskbar.TransparencyOn"
+                    : "Settings.Desktop.Taskbar.TransparencyOff",
+                transparent ? "Windows 透明效果：开启。" : "Windows 透明效果：关闭。");
         }
         finally { _loadingTaskbarControls = false; }
     }
@@ -312,16 +366,17 @@ public partial class SettingsWindow
             out var error);
         LoadTaskbarStatus();
         TaskbarSettingsStatus.Text = applied
-            ? $"已将系统任务栏自动隐藏{(enabled ? "开启" : "关闭")}。"
-            : "自动隐藏设置失败：" + error;
+            ? TranslationCatalog.Format("Settings.Desktop.Taskbar.AutoHideApplied", "已将系统任务栏自动隐藏{0}。",
+                TranslationCatalog.Get(enabled ? "Settings.On" : "Settings.Off", enabled ? "开启" : "关闭"))
+            : TranslationCatalog.Get("Settings.Desktop.Taskbar.AutoHideFailed", "自动隐藏设置失败：") + error;
     }
 
     private void OnOpenTaskbarSettingsClick(object sender, RoutedEventArgs e)
     {
         var opened = TaskbarSettingsLink.Open(out var error);
         TaskbarSettingsStatus.Text = opened
-            ? "已打开 Windows 任务栏设置。"
-            : "打开 Windows 任务栏设置失败：" + error;
+            ? TranslationCatalog.Get("Settings.Desktop.Taskbar.Opened", "已打开 Windows 任务栏设置。")
+            : TranslationCatalog.Get("Settings.Desktop.Taskbar.OpenFailed", "打开 Windows 任务栏设置失败：") + error;
     }
 
     private void OnOpenTransparencySettingsClick(object sender,
@@ -329,8 +384,8 @@ public partial class SettingsWindow
     {
         var opened = TaskbarSettingsLink.OpenColors(out var error);
         TaskbarSettingsStatus.Text = opened
-            ? "已打开 Windows 透明效果设置。"
-            : "打开 Windows 透明效果设置失败：" + error;
+            ? TranslationCatalog.Get("Settings.Desktop.Taskbar.TransparencyOpened", "已打开 Windows 透明效果设置。")
+            : TranslationCatalog.Get("Settings.Desktop.Taskbar.TransparencyFailed", "打开 Windows 透明效果设置失败：") + error;
     }
 
     protected override void OnActivated(EventArgs e)
@@ -344,24 +399,88 @@ public partial class SettingsWindow
     {
         bool? current;
         try { current = DesktopIconsRead?.Invoke(); }
-        catch (Exception ex) { DesktopSettingsStatus.Text = "读取桌面图标状态失败：" + ex.Message; return; }
+        catch (Exception ex)
+        {
+            DesktopSettingsStatus.Text = TranslationCatalog.Get(
+                "Settings.Desktop.ReadFailed", "读取桌面图标状态失败：") + ex.Message;
+            return;
+        }
         if (!current.HasValue || DesktopIconsSet is null) { LoadDesktopStatus(); return; }
         string? error;
         try { error = DesktopIconsSet(!current.Value); }
         catch (Exception ex) { error = ex.Message; }
-        if (error is not null) DesktopSettingsStatus.Text = "桌面图标设置失败：" + error;
+        if (error is not null)
+            DesktopSettingsStatus.Text = TranslationCatalog.Get(
+                "Settings.Desktop.ToggleFailed", "桌面图标设置失败：") + error;
         else LoadDesktopStatus();
+    }
+
+    private void LoadWidgetControls()
+    {
+        if (_dataStore is null) return;
+        _loadingWidgetControls = true;
+        try
+        {
+            var widgets = _dataStore.Settings.Current.Widgets;
+            WidgetEnabledCheck.IsChecked = widgets.Enabled;
+            WidgetClockCheck.IsChecked = widgets.ClockEnabled;
+            WidgetSystemStatusCheck.IsChecked = widgets.SystemStatusEnabled;
+        }
+        finally { _loadingWidgetControls = false; }
+    }
+
+    private void OnWidgetControlChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loadingWidgetControls || _dataStore is null) return;
+        var current = _dataStore.Settings.Current;
+        var snapshot = SettingsPageEditor.Clone(current);
+        var enabled = WidgetEnabledCheck.IsChecked == true;
+        var clock = WidgetClockCheck.IsChecked == true;
+        var systemStatus = WidgetSystemStatusCheck.IsChecked == true;
+        // 打开总开关却一个子项都没选时，默认补上时钟，避免「开了却什么都不显示」。
+        if (enabled && !clock && !systemStatus) clock = true;
+        current.Widgets.Enabled = enabled;
+        current.Widgets.ClockEnabled = clock;
+        current.Widgets.SystemStatusEnabled = systemStatus;
+        SavePageSnapshot(snapshot, "小组件", WidgetSettingsStatus);
+        LoadWidgetControls();
+    }
+
+    private void LoadStageManagerControls()
+    {
+        if (_dataStore is null) return;
+        _loadingStageManagerControls = true;
+        try { StageManagerEnabledCheck.IsChecked = _dataStore.Settings.Current.StageManager.Enabled; }
+        finally { _loadingStageManagerControls = false; }
+    }
+
+    private void OnStageManagerControlChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loadingStageManagerControls || _dataStore is null) return;
+        var current = _dataStore.Settings.Current;
+        var snapshot = SettingsPageEditor.Clone(current);
+        current.StageManager.Enabled = StageManagerEnabledCheck.IsChecked == true;
+        SavePageSnapshot(snapshot, "台前调度", StageManagerSettingsStatus);
     }
 
     private void OnCreateBackupClick(object sender, RoutedEventArgs e)
     {
-        if (_dataStore is null) { BackupStatus.Text = "设置数据尚未加载。"; return; }
-        var dialog = new OpenFolderDialog { Title = "选择 GlassDesk 备份保存文件夹", Multiselect = false };
+        if (_dataStore is null)
+        {
+            BackupStatus.Text = TranslationCatalog.Get("Settings.Data.NotLoaded", "设置数据尚未加载。");
+            return;
+        }
+        var dialog = new OpenFolderDialog
+        {
+            Title = TranslationCatalog.Get("Settings.Backup.ChooseFolder", "选择 GlassDesk 备份保存文件夹"),
+            Multiselect = false,
+        };
         if (dialog.ShowDialog(this) != true) return;
         var result = _dataStore.Backup.BackupTo(dialog.FolderName);
         BackupStatus.Text = result.Succeeded
-            ? $"备份已创建：{result.Directory}（{result.Files.Count} 个文件）。"
-            : result.Error ?? "备份未能完成。";
+            ? TranslationCatalog.Format("Settings.Backup.Created", "备份已创建：{0}（{1} 个文件）。",
+                result.Directory, result.Files.Count)
+            : result.Error ?? TranslationCatalog.Get("Settings.Backup.CreateFailed", "备份未能完成。");
     }
 
     private void OnDeleteUserDataClick(object sender, RoutedEventArgs e)
@@ -369,15 +488,20 @@ public partial class SettingsWindow
         if (_userDataDeletionPending || _dataStore is null) return;
         if (UserDataDeletionRequested is null)
         {
-            BackupStatus.Text = "运行宿主未连接安全维护流程，未执行删除。";
+            BackupStatus.Text = TranslationCatalog.Get("Settings.Backup.NoMaintenance",
+                "运行宿主未连接安全维护流程，未执行删除。");
             return;
         }
 
         var dataRoot = _dataStore.Paths.RootDirectory;
         var answer = MessageBox.Show(
             this,
-            $"将删除以下目录中的全部 GlassDesk 用户数据：\n\n{dataRoot}\n\n包括设置、应用库、布局、自定义图标、内部备份和日志。不会卸载程序、删除此目录之外的导入文件或备份，也不会更改登录启动项。建议先使用上方“创建备份”并把备份保存到此目录之外。\n\n确认后 GlassDesk 将停止并退出。要继续吗？",
-            "删除全部 GlassDesk 数据",
+            TranslationCatalog.Format("Settings.Backup.Delete.Confirm",
+                "将删除以下目录中的全部 GlassDesk 用户数据：\n\n{0}\n\n包括设置、应用库、布局、自定义图标、"
+                + "内部备份和日志。不会卸载程序、删除此目录之外的导入文件或备份，也不会更改登录启动项。"
+                + "建议先使用上方“创建备份”并把备份保存到此目录之外。\n\n确认后 GlassDesk 将停止并退出。要继续吗？",
+                dataRoot),
+            TranslationCatalog.Get("Settings.Backup.Delete", "删除全部 GlassDesk 数据"),
             MessageBoxButton.YesNo,
             MessageBoxImage.Warning,
             MessageBoxResult.No);
@@ -394,14 +518,17 @@ public partial class SettingsWindow
         if (_installationInfo?.State != InstallationState.VerifiedInstalled || _userDataDeletionPending) return;
         if (UninstallRequested is null)
         {
-            ShowUninstallLaunchError("运行宿主未连接卸载流程。");
+            ShowUninstallLaunchError(TranslationCatalog.Get("Settings.Uninstall.NoHost", "运行宿主未连接卸载流程。"));
             return;
         }
 
         var answer = MessageBox.Show(
             this,
-            $"将启动已核验的 GlassDesk 卸载程序：\n\n{_installationInfo.UninstallerPath}\n\n卸载仅移除已安装的程序文件，不会删除 GlassDesk 用户数据。要继续吗？",
-            "卸载 GlassDesk",
+            TranslationCatalog.Format("Settings.Uninstall.Confirm",
+                "将启动已核验的 GlassDesk 卸载程序：\n\n{0}\n\n卸载仅移除已安装的程序文件，"
+                + "不会删除 GlassDesk 用户数据。要继续吗？",
+                _installationInfo.UninstallerPath),
+            TranslationCatalog.Get("Settings.About.Uninstall", "卸载 GlassDesk"),
             MessageBoxButton.YesNo,
             MessageBoxImage.Warning,
             MessageBoxResult.No);
@@ -413,25 +540,40 @@ public partial class SettingsWindow
 
     private void OnRestoreBackupClick(object sender, RoutedEventArgs e)
     {
-        if (_dataStore is null) { BackupStatus.Text = "设置数据尚未加载。"; return; }
-        var dialog = new OpenFolderDialog { Title = "选择 GlassDesk 备份文件夹", Multiselect = false };
+        if (_dataStore is null)
+        {
+            BackupStatus.Text = TranslationCatalog.Get("Settings.Data.NotLoaded", "设置数据尚未加载。");
+            return;
+        }
+        var dialog = new OpenFolderDialog
+        {
+            Title = TranslationCatalog.Get("Settings.Backup.ChooseRestoreFolder", "选择 GlassDesk 备份文件夹"),
+            Multiselect = false,
+        };
         if (dialog.ShowDialog(this) != true) return;
         if (DataRestored is null)
         {
-            BackupStatus.Text = "运行宿主未连接安全退出通知，未执行恢复。";
+            BackupStatus.Text = TranslationCatalog.Get("Settings.Backup.NoRestoreHost",
+                "运行宿主未连接安全退出通知，未执行恢复。");
             return;
         }
         var answer = MessageBox.Show(this,
-            "恢复会用所选备份替换当前 GlassDesk 数据。系统会先保存当前数据副本。恢复后请重新启动 GlassDesk 以载入全部内容。要继续吗？",
-            "恢复 GlassDesk 备份", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            TranslationCatalog.Get("Settings.Backup.Restore.Confirm",
+                "恢复会用所选备份替换当前 GlassDesk 数据。系统会先保存当前数据副本。"
+                + "恢复后请重新启动 GlassDesk 以载入全部内容。要继续吗？"),
+            TranslationCatalog.Get("Settings.Backup.Restore.Title", "恢复 GlassDesk 备份"),
+            MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (answer != MessageBoxResult.Yes) return;
         var result = _dataStore.Backup.RestoreFrom(dialog.FolderName);
         if (!result.Succeeded)
         {
-            BackupStatus.Text = result.Error ?? "恢复未能完成。";
+            BackupStatus.Text = result.Error
+                ?? TranslationCatalog.Get("Settings.Backup.RestoreFailed", "恢复未能完成。");
             return;
         }
-        BackupStatus.Text = $"已从备份恢复 {result.Files.Count} 个文件。当前数据的安全副本位于：{result.SafetyCopyDirectory}。请重新启动 GlassDesk。设置编辑已暂停。";
+        BackupStatus.Text = TranslationCatalog.Format("Settings.Backup.Restored",
+            "已从备份恢复 {0} 个文件。当前数据的安全副本位于：{1}。请重新启动 GlassDesk。设置编辑已暂停。",
+            result.Files.Count, result.SafetyCopyDirectory);
         SettingsScroll.IsEnabled = false;
         SettingsPageList.IsEnabled = false;
         ResetPageButton.IsEnabled = false;
@@ -442,20 +584,35 @@ public partial class SettingsWindow
     private void OnResetPageClick(object sender, RoutedEventArgs e)
     {
         if (_dataStore is null || !CanResetSelectedPage) return;
-        var page = PlannedPages[SettingsPageList.SelectedIndex];
+        // 页名是业务键：SettingsPageEditor.ResetPage 按它分发，不能跟随界面语言。
+        var page = SelectedPageKey;
         var target = _dataStore.Settings.Current;
         var old = SettingsPageEditor.Clone(target);
         // Keep the persisted model and retained Core assembly compatible with earlier releases.
         var reset = SettingsPageEditor.ResetPage(old, page == "桌面" ? "桌面与任务栏" : page);
         var validationError = SettingsPageEditor.Validate(reset);
-        if (validationError is not null) { StatusFor(page).Text = "无法恢复默认：" + validationError; return; }
+        if (validationError is not null)
+        {
+            StatusFor(page).Text = TranslationCatalog.Get("Settings.Reset.CannotReset", "无法恢复默认：") + validationError;
+            return;
+        }
         if (page == "快捷操作")
         {
-            if (InteractionSettingsApply is null) { InteractionSettingsStatus.Text = "运行服务未连接，未保存更改。"; return; }
+            if (InteractionSettingsApply is null)
+            {
+                InteractionSettingsStatus.Text = TranslationCatalog.Get("Settings.Shortcuts.NoRuntime", "运行服务未连接，未保存更改。");
+                return;
+            }
             var error = InteractionSettingsApply(reset.Shortcuts, reset.Display);
-            if (error is not null) { InteractionSettingsStatus.Text = "恢复默认失败，已恢复原设置：" + error; LoadInteractionControls(); return; }
+            if (error is not null)
+            {
+                InteractionSettingsStatus.Text = TranslationCatalog.Get(
+                    "Settings.Reset.Failed", "恢复默认失败，已恢复原设置：") + error;
+                LoadInteractionControls();
+                return;
+            }
             LoadInteractionControls();
-            InteractionSettingsStatus.Text = "本页已恢复默认设置。";
+            InteractionSettingsStatus.Text = TranslationCatalog.Get("Settings.Reset.PageDone", "本页已恢复默认设置。");
             return;
         }
         try
@@ -467,13 +624,15 @@ public partial class SettingsWindow
         {
             SettingsPageEditor.Apply(target, old);
             ReloadPage(page);
-            StatusFor(page).Text = "恢复默认失败，已恢复原设置：" + ex.Message;
+            StatusFor(page).Text = TranslationCatalog.Get(
+                "Settings.Reset.Failed", "恢复默认失败，已恢复原设置：") + ex.Message;
             return;
         }
         NotifyPageApplied(page);
         ReloadPage(page);
         if (page == "桌面")
-            DesktopSettingsStatus.Text += " 本页应用内配置已恢复默认，未更改 Windows 桌面图标显示状态。";
+            DesktopSettingsStatus.Text += TranslationCatalog.Get("Settings.Desktop.ResetNote",
+                " 本页应用内配置已恢复默认，未更改 Windows 桌面图标显示状态。");
     }
 
     private void SavePageSnapshot(GlassDeskSettings snapshot, string page, TextBlock status)
@@ -484,7 +643,9 @@ public partial class SettingsWindow
             SettingsPageEditor.Apply(_dataStore.Settings.Current, snapshot);
             LoadAppearanceControls();
             LoadDockControls();
-            status.Text = "设置无效，已恢复原设置：" + validationError;
+            LoadWidgetControls();
+            LoadStageManagerControls();
+            status.Text = TranslationCatalog.Get("Settings.Invalid.Restored", "设置无效，已恢复原设置：") + validationError;
             return;
         }
         try
@@ -496,11 +657,13 @@ public partial class SettingsWindow
             SettingsPageEditor.Apply(_dataStore!.Settings.Current, snapshot);
             LoadAppearanceControls();
             LoadDockControls();
-            status.Text = "保存失败，已恢复原设置：" + ex.Message;
+            LoadWidgetControls();
+            LoadStageManagerControls();
+            status.Text = TranslationCatalog.Get("Settings.SaveFailed.Restored", "保存失败，已恢复原设置：") + ex.Message;
             return;
         }
         NotifyPageApplied(page);
-        status.Text = "已保存并应用。";
+        status.Text = TranslationCatalog.Get("Settings.Saved.Applied", "已保存并应用。");
     }
 
     private void NotifyPageApplied(string page)
@@ -513,6 +676,8 @@ public partial class SettingsWindow
             ThemeService.Current?.Update(current.Appearance);
         }
         if (page == "启动台") LauncherSettingsChanged?.Invoke(this, current.Launcher);
+        if (page == "小组件") WidgetSettingsChanged?.Invoke(this, EventArgs.Empty);
+        if (page == "台前调度") StageManagerSettingsChanged?.Invoke(this, EventArgs.Empty);
         if (page == "性能") PerformanceSettingsChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -526,12 +691,15 @@ public partial class SettingsWindow
             case "快捷操作": LoadInteractionControls(); break;
             case "性能": LoadPerformanceControls(); break;
             case "桌面": LoadDesktopStatus(); break;
+            case "小组件": LoadWidgetControls(); break;
+            case "台前调度": LoadStageManagerControls(); break;
         }
     }
 
     private TextBlock StatusFor(string page) => page switch
     {
         "外观" => AppearanceStatus, "Dock" => DockSettingsStatus, "启动台" => LauncherSettingsStatus,
-        "快捷操作" => InteractionSettingsStatus, "性能" => PerformanceSettingsStatus, _ => DesktopSettingsStatus,
+        "快捷操作" => InteractionSettingsStatus, "性能" => PerformanceSettingsStatus,
+        "小组件" => WidgetSettingsStatus, "台前调度" => StageManagerSettingsStatus, _ => DesktopSettingsStatus,
     };
 }

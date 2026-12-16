@@ -7,6 +7,7 @@ using System.Windows.Media.Imaging;
 using GlassDesk.App.Startup;
 using GlassDesk.App.Tray;
 using GlassDesk.AppServices;
+using GlassDesk.Core.Localization;
 using GlassDesk.Core.Models;
 using GlassDesk.Core.Models.Settings;
 using GlassDesk.Core.Storage;
@@ -18,6 +19,7 @@ using GlassDesk.Platform.Installation;
 using GlassDesk.Platform.Startup;
 using GlassDesk.Platform.Storage;
 using GlassDesk.Settings;
+using GlassDesk.UI.Localization;
 using GlassDesk.UI.Settings;
 using GlassDesk.UI.Theming;
 // WPF 自带 System.Windows.ThemeMode，与设置模型里的同名枚举冲突，用别名固定到我们自己那个。
@@ -164,6 +166,9 @@ internal sealed partial class AppHost : IDisposable
         ApplySampleOverride(appearance, _options.Sample);
         theme.Update(appearance);
 
+        // 界面语言与外观同源，也在创建窗口之前生效，第一次绘制就是对的。
+        TranslationSource.Instance.Apply(appearance.Language);
+
         // 程序坞设置的通知口同理：在窗口创建之前装好，
         // Dock 第一次刷新时看到的就是真实设置而不是默认值。
         // 之后设置一变，从这里推给已打开的 Dock（D-16/D-17 即时生效）。
@@ -180,6 +185,8 @@ internal sealed partial class AppHost : IDisposable
         CreateWindows();
         InitializePerformanceCoordinator();
         InitializeInteractionController();
+        InitializeWidgetIntegration();
+        InitializeStageManagerIntegration();
 
         theme.Changed += OnThemeChanged;
 
@@ -240,6 +247,8 @@ internal sealed partial class AppHost : IDisposable
 
         DisposeUpdates();
         DisposeTaskbarIntegration();
+        DisposeWidgetIntegration();
+        DisposeStageManagerIntegration();
 
         if (ThemeService.Current is { } theme)
         {
@@ -494,13 +503,18 @@ internal sealed partial class AppHost : IDisposable
             StaysOpen = false,
         };
 
-        menu.Items.Add(CreateMenuItem("打开启动台", ShowLauncher));
-        menu.Items.Add(CreateMenuItem("隐藏启动台", HideLauncher));
-        var gameSleep = new MenuItem { Header = "全屏休眠", IsCheckable = true, IsChecked = RuntimeManualGameSleep };
+        menu.Items.Add(CreateMenuItem(TranslationCatalog.Get("App.OpenLauncher", "打开启动台"), ShowLauncher));
+        menu.Items.Add(CreateMenuItem(TranslationCatalog.Get("App.HideLauncher", "隐藏启动台"), HideLauncher));
+        var gameSleep = new MenuItem
+        {
+            Header = TranslationCatalog.Get("App.SleepFullscreen", "全屏休眠"),
+            IsCheckable = true,
+            IsChecked = RuntimeManualGameSleep,
+        };
         gameSleep.Click += (_, _) => SetManualGameSleep(gameSleep.IsChecked);
         menu.Items.Add(gameSleep);
         menu.Items.Add(new Separator());
-        menu.Items.Add(CreateMenuItem("打开数据文件夹", OpenDataFolder));
+        menu.Items.Add(CreateMenuItem(TranslationCatalog.Get("App.OpenDataFolder", "打开数据文件夹"), OpenDataFolder));
         AppendApplicationMenu(menu.Items);
 
         // 托盘菜单只有在所属窗口先到前台之后，才会在点击外部时收起；
@@ -520,18 +534,19 @@ internal sealed partial class AppHost : IDisposable
     // Dock、菜单栏和托盘复用同一组产品入口，状态均从实际系统配置读取。
     private void AppendApplicationMenu(ItemCollection items)
     {
-        items.Add(CreateMenuItem("设置…", ShowSettings));
+        items.Add(CreateMenuItem(TranslationCatalog.Get("App.Settings", "设置…"), ShowSettings));
         var executable = Environment.ProcessPath ?? string.Empty;
         var registration = new StartupRegistration();
         var status = registration.Query(executable);
         var startup = new MenuItem
         {
-            Header = "开机自启", IsCheckable = true,
+            Header = TranslationCatalog.Get("App.LaunchAtSignIn", "开机自启"), IsCheckable = true,
             IsChecked = status.State == StartupRegistrationState.Owned,
             IsEnabled = status.State is StartupRegistrationState.Owned
                 or StartupRegistrationState.Missing,
             ToolTip = status.State == StartupRegistrationState.OtherTarget
-                ? "启动项已关联其他副本，请在设置中查看。" : status.Error,
+                ? TranslationCatalog.Get("App.LaunchAtSignIn.OtherCopy", "启动项已关联其他副本，请在设置中查看。")
+                : status.Error,
         };
         startup.Click += (_, _) =>
         {
@@ -541,22 +556,22 @@ internal sealed partial class AppHost : IDisposable
                 ReportInteractionError("无法更改开机自启：" + result.Error);
         };
         items.Add(startup);
-        items.Add(CreateMenuItem("检测更新…", () =>
+        items.Add(CreateMenuItem(TranslationCatalog.Get("App.CheckUpdates", "检测更新…"), () =>
         {
             // 手动检查的状态显示在关于页，离线或无更新时也有明确反馈。
             ShowSettings();
             _settings?.ShowAboutPage();
             _ = CheckUpdatesAsync(manual: true);
         }));
-        items.Add(CreateMenuItem("关于 GlassDesk…", () =>
+        items.Add(CreateMenuItem(TranslationCatalog.Get("App.About", "关于 GlassDesk…"), () =>
         {
             ShowSettings();
             _settings?.ShowAboutPage();
         }));
         items.Add(new Separator());
         if (_dockSettings?.Settings.ShowTopBar == true)
-            items.Add(CreateMenuItem("恢复 Windows 原生任务栏", RestoreNativeTaskbar));
-        items.Add(CreateMenuItem("退出 GlassDesk", ExitApplication));
+            items.Add(CreateMenuItem(TranslationCatalog.Get("App.RestoreNativeTaskbar", "恢复 Windows 原生任务栏"), RestoreNativeTaskbar));
+        items.Add(CreateMenuItem(TranslationCatalog.Get("App.Quit", "退出 GlassDesk"), ExitApplication));
     }
 
     private void OpenDataFolder()

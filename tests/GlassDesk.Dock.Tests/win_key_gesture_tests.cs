@@ -76,11 +76,12 @@ public sealed class WindowsKeyFlagTests
   [Fact]
   public void 补回的Win扩展位与真实键盘一致()
   {
-    // 左 Win 不是扩展键，右 Win 才是。补回的「按下」必须和随后的真实「抬起」用同一套
-    // 扩展位，否则系统会把它们当成两个键，留下一个松不开的 Win 键。
-    Assert.Equal(((ushort)0x5B, 0u),
+    // 低级钩子探针实测：真实键盘的左 Win 按下与抬起，LLKHF_EXTENDED 都是 1；左右之分只在
+    // 虚键码。补回的「按下」必须和随后的真实「抬起」用同一套扩展位，否则系统会把它们当成
+    // 两个键，留下一个松不开的 Win 键。
+    Assert.Equal(((ushort)0x5B, 1u),
       WindowsShellCommands.WindowsKey(right: false, up: false));
-    Assert.Equal(((ushort)0x5B, 2u),
+    Assert.Equal(((ushort)0x5B, 3u),
       WindowsShellCommands.WindowsKey(right: false, up: true));
     Assert.Equal(((ushort)0x5C, 1u),
       WindowsShellCommands.WindowsKey(right: true, up: false));

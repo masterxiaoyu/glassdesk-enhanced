@@ -11,7 +11,7 @@
   <Properties>
     <DisplayName>GlassDesk</DisplayName>
     <PublisherDisplayName>GlassDesk</PublisherDisplayName>
-    <Logo>Assets\GlassDesk.png</Logo>
+    <Logo>Assets\GlassDesk-150.png</Logo>
     <uap10:AllowExternalContent>true</uap10:AllowExternalContent>
   </Properties>
   <Resources><Resource Language="zh-cn" /></Resources>
@@ -25,8 +25,8 @@
       <uap:VisualElements AppListEntry="none" DisplayName="GlassDesk"
                           Description="GlassDesk 桌面环境"
                           BackgroundColor="transparent"
-                          Square150x150Logo="Assets\GlassDesk.png"
-                          Square44x44Logo="Assets\GlassDesk.png" />
+                          Square150x150Logo="Assets\GlassDesk-150.png"
+                          Square44x44Logo="Assets\GlassDesk-44.png" />
     </Application>
   </Applications>
   <Capabilities>

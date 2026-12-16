@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using GlassDesk.Core.Localization;
 using GlassDesk.Core.Storage;
 using GlassDesk.Platform.Shell;
 using GlassDesk.UI.Controls;
@@ -107,7 +108,8 @@ public partial class TopBarWindow
     catch (StorageException)
     {
       Dispatcher.BeginInvoke(() => MessageBox.Show(
-        "菜单栏图标未能保存，原来的位置已恢复。", "GlassDesk"));
+        TranslationCatalog.Get("TopBar.Tray.PositionSaveFailed",
+          "菜单栏图标未能保存，原来的位置已恢复。"), "GlassDesk"));
     }
     RefreshTrayItems();
   }

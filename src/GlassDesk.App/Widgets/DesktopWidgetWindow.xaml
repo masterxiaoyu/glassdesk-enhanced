@@ -1,0 +1,124 @@
+<controls:GlassWindow
+    x:Class="GlassDesk.App.Widgets.DesktopWidgetWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="clr-namespace:GlassDesk.UI.Controls;assembly=GlassDesk.UI"
+    xmlns:localization="clr-namespace:GlassDesk.UI.Localization;assembly=GlassDesk.UI"
+    Title="{localization:Tr Widget.Window.Title}"
+    AutomationProperties.Name="{localization:Tr Widget.Window.AutomationName}"
+    ShowInTaskbar="False"
+    ShowActivated="False"
+    Topmost="False"
+    WindowStartupLocation="Manual"
+    ResizeMode="NoResize"
+    FontFamily="Segoe UI Variable, Segoe UI"
+    Width="220"
+    Height="188">
+
+  <!--
+    桌面小组件：贴在桌面工作区右上角，被普通窗口遮挡。
+    这里只承载内容；层级、点击穿透与定位由 DesktopWidgetWindow 负责。
+    时钟与系统状态两段可按设置独立显示，窗口高度随之变化。
+  -->
+  <Border
+      Background="{Binding PanelBackgroundBrush, RelativeSource={RelativeSource AncestorType=Window}}"
+      BorderBrush="{Binding PanelBorderBrush, RelativeSource={RelativeSource AncestorType=Window}}"
+      BorderThickness="1"
+      CornerRadius="{Binding PanelCornerRadius, RelativeSource={RelativeSource AncestorType=Window}}"
+      SnapsToDevicePixels="True">
+
+    <StackPanel Margin="18,15,18,16">
+      <StackPanel x:Name="ClockSection">
+        <TextBlock
+            x:Name="ClockTimeText"
+            FontSize="40"
+            FontWeight="SemiBold"
+            Foreground="{Binding ForegroundBrush, RelativeSource={RelativeSource AncestorType=Window}}" />
+        <TextBlock
+            x:Name="ClockDateText"
+            Margin="0,2,0,0"
+            FontSize="13"
+            Foreground="{Binding SecondaryForegroundBrush, RelativeSource={RelativeSource AncestorType=Window}}" />
+        <Border
+            Height="1"
+            Margin="0,11,0,11"
+            Background="{Binding PanelBorderBrush, RelativeSource={RelativeSource AncestorType=Window}}" />
+        <TextBlock
+            FontSize="11"
+            Foreground="{Binding SecondaryForegroundBrush, RelativeSource={RelativeSource AncestorType=Window}}"
+            Text="{localization:Tr Widget.Lunar.Label}" />
+        <TextBlock
+            x:Name="LunarDateText"
+            Margin="0,4,0,0"
+            FontSize="16"
+            FontWeight="SemiBold"
+            Foreground="{Binding ForegroundBrush, RelativeSource={RelativeSource AncestorType=Window}}" />
+        <TextBlock
+            x:Name="LunarDetailText"
+            Margin="0,3,0,0"
+            FontSize="12"
+            TextWrapping="Wrap"
+            Foreground="{Binding SecondaryForegroundBrush, RelativeSource={RelativeSource AncestorType=Window}}" />
+      </StackPanel>
+
+      <StackPanel x:Name="SystemSection" Visibility="Collapsed">
+        <Border
+            Height="1"
+            Margin="0,11,0,11"
+            Background="{Binding PanelBorderBrush, RelativeSource={RelativeSource AncestorType=Window}}" />
+        <TextBlock
+            FontSize="11"
+            Foreground="{Binding SecondaryForegroundBrush, RelativeSource={RelativeSource AncestorType=Window}}"
+            Text="{localization:Tr Widget.SystemStatus.Heading}" />
+        <Grid Margin="0,7,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+
+          <TextBlock Grid.Row="0" Grid.Column="0" Margin="0,2,0,2" FontSize="12"
+                     Foreground="{Binding SecondaryForegroundBrush, RelativeSource={RelativeSource AncestorType=Window}}"
+                     Text="{localization:Tr Widget.Metric.Cpu}" />
+          <TextBlock Grid.Row="0" Grid.Column="1" x:Name="CpuValueText" Margin="0,2,0,2" FontSize="12"
+                     HorizontalAlignment="Right" FontWeight="SemiBold"
+                     Foreground="{Binding ForegroundBrush, RelativeSource={RelativeSource AncestorType=Window}}" />
+
+          <TextBlock Grid.Row="1" Grid.Column="0" Margin="0,2,0,2" FontSize="12"
+                     Foreground="{Binding SecondaryForegroundBrush, RelativeSource={RelativeSource AncestorType=Window}}"
+                     Text="{localization:Tr Widget.Metric.Memory}" />
+          <TextBlock Grid.Row="1" Grid.Column="1" x:Name="MemoryValueText" Margin="0,2,0,2" FontSize="12"
+                     HorizontalAlignment="Right" FontWeight="SemiBold"
+                     Foreground="{Binding ForegroundBrush, RelativeSource={RelativeSource AncestorType=Window}}" />
+
+          <TextBlock Grid.Row="2" Grid.Column="0" Margin="0,2,0,2" FontSize="12"
+                     Foreground="{Binding SecondaryForegroundBrush, RelativeSource={RelativeSource AncestorType=Window}}"
+                     Text="{localization:Tr Widget.Metric.Disk}" />
+          <TextBlock Grid.Row="2" Grid.Column="1" x:Name="DiskValueText" Margin="0,2,0,2" FontSize="12"
+                     HorizontalAlignment="Right" FontWeight="SemiBold"
+                     Foreground="{Binding ForegroundBrush, RelativeSource={RelativeSource AncestorType=Window}}" />
+
+          <TextBlock Grid.Row="3" Grid.Column="0" Margin="0,2,0,2" FontSize="12"
+                     Foreground="{Binding SecondaryForegroundBrush, RelativeSource={RelativeSource AncestorType=Window}}"
+                     Text="{localization:Tr Widget.Metric.Network}" />
+          <TextBlock Grid.Row="3" Grid.Column="1" x:Name="NetworkValueText" Margin="0,2,0,2" FontSize="12"
+                     HorizontalAlignment="Right" FontWeight="SemiBold"
+                     Foreground="{Binding ForegroundBrush, RelativeSource={RelativeSource AncestorType=Window}}" />
+
+          <TextBlock Grid.Row="4" Grid.Column="0" Margin="0,2,0,2" FontSize="12"
+                     Foreground="{Binding SecondaryForegroundBrush, RelativeSource={RelativeSource AncestorType=Window}}"
+                     Text="{localization:Tr Widget.Metric.Battery}" />
+          <TextBlock Grid.Row="4" Grid.Column="1" x:Name="BatteryValueText" Margin="0,2,0,2" FontSize="12"
+                     HorizontalAlignment="Right" FontWeight="SemiBold"
+                     Foreground="{Binding ForegroundBrush, RelativeSource={RelativeSource AncestorType=Window}}" />
+        </Grid>
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</controls:GlassWindow>

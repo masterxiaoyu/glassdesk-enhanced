@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using GlassDesk.Core.Localization;
 using GlassDesk.Platform;
 using GlassDesk.Platform.Displays;
 using GlassDesk.UI.Theming;
@@ -598,7 +599,8 @@ public sealed class DockTileStrip : Border
         {
             // 失败已由状态机恢复原顺序；给用户一句能听懂的解释。
             System.Windows.MessageBox.Show(
-                "排序没能保存，可能是数据文件暂时写不了。顺序已恢复原样。",
+                TranslationCatalog.Get("Dock.TileStrip.SortSaveFailed",
+                    "排序没能保存，可能是数据文件暂时写不了。顺序已恢复原样。"),
                 "GlassDesk",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);

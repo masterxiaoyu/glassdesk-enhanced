@@ -4,6 +4,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using GlassDesk.Core.Localization;
 using GlassDesk.Platform;
 using GlassDesk.Platform.Shell;
 using GlassDesk.UI.Controls;
@@ -59,7 +60,7 @@ public partial class DockWindow
         try { _services.Layouts.SaveDock(); }
         catch (GlassDesk.Core.Storage.StorageException)
         {
-          ShowFailureNotice("收纳位置未能保存，原位置已恢复。");
+          ShowFailureNotice(TranslationCatalog.Get("Dock.Tray.PositionSaveFailed", "收纳位置未能保存，原位置已恢复。"));
         }
         TrayLayoutChanged?.Invoke();
         refresh_content();
@@ -90,8 +91,8 @@ public partial class DockWindow
         content.Children.Add(new TextBlock
         {
           Text = SystemTray is { IsRunning: true }
-            ? "暂无其他后台图标，可将常驻图标拖回这里。"
-            : "后台图标暂时不可用，请切回 Windows 任务栏。",
+            ? TranslationCatalog.Get("Dock.Tray.Empty", "暂无其他后台图标，可将常驻图标拖回这里。")
+            : TranslationCatalog.Get("Dock.Tray.Unavailable", "后台图标暂时不可用，请切回 Windows 任务栏。"),
           TextWrapping = TextWrapping.Wrap, MaxWidth = 280,
           Margin = new Thickness(8),
         });

@@ -43,4 +43,30 @@ public static class BluetoothStatus
       return BluetoothState.Unavailable;
     }
   }
+
+  /// <summary>
+  /// 切换蓝牙适配器开关状态。返回是否成功；无适配器或被系统拒绝时返回 false。
+  /// </summary>
+  public static async Task<bool> SetStateAsync(bool on)
+  {
+    try
+    {
+      using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+      var radios = await Radio.GetRadiosAsync().AsTask(timeout.Token);
+      foreach (var radio in radios)
+      {
+        if (radio.Kind != RadioKind.Bluetooth) continue;
+        var target = on ? RadioState.On : RadioState.Off;
+        if (radio.State == target) return true;
+        var result = await radio.SetStateAsync(target)
+          .AsTask(timeout.Token);
+        return result == RadioAccessStatus.Allowed;
+      }
+      return false;
+    }
+    catch (Exception)
+    {
+      return false;
+    }
+  }
 }

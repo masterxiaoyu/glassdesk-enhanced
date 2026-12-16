@@ -32,6 +32,10 @@ public sealed class GlassDeskSettings
 
     public DesktopTaskbarSettings DesktopTaskbar { get; set; } = new();
 
+    public WidgetSettings Widgets { get; set; } = new();
+
+    public StageManagerSettings StageManager { get; set; } = new();
+
     /// <summary>
     /// 把为 null 的节替换为默认值。反序列化手工编辑过或写入不完整的
     /// 文件时，某个节可能为 null，尽管类型声明并非如此；
@@ -48,6 +52,8 @@ public sealed class GlassDeskSettings
         Display ??= new DisplaySettings();
         Performance ??= new PerformanceSettings();
         DesktopTaskbar ??= new DesktopTaskbarSettings();
+        Widgets ??= new WidgetSettings();
+        StageManager ??= new StageManagerSettings();
         Dock.EdgeRevealEnabled = false;
         Launcher.FullscreenMode = false;
         Shortcuts.HotCornersEnabled = false;
@@ -73,6 +79,8 @@ public sealed class GlassDeskSettings
             ? Math.Clamp(Appearance.GlassTintOpacity, 0, 1) : AppearanceSettings.DefaultGlassTintOpacity;
         Appearance.GlassBackgroundClarity = double.IsFinite(Appearance.GlassBackgroundClarity)
             ? Math.Clamp(Appearance.GlassBackgroundClarity, 0, 1) : AppearanceSettings.DefaultGlassBackgroundClarity;
+        // 手工编辑过的文件可能写入未知语言值，回落到跟随系统。
+        if (!Enum.IsDefined(Appearance.Language)) Appearance.Language = GlassDesk.Core.Localization.AppLanguage.System;
 
         Shortcuts.Normalize();
         DesktopTaskbar.Normalize();

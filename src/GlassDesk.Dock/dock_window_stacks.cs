@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
+using GlassDesk.Core.Localization;
 using GlassDesk.Core.Models;
 using GlassDesk.Core.Models.Settings;
 using GlassDesk.Core.Storage;
@@ -19,7 +20,7 @@ public partial class DockWindow
     try { _services.Layouts.SaveDock(); }
     catch (StorageException)
     {
-      ShowFailureNotice("收纳未能保存，原来的排列已恢复。");
+      ShowFailureNotice(TranslationCatalog.Get("Dock.Stacks.SaveFailed", "收纳未能保存，原来的排列已恢复。"));
     }
   }
 
@@ -44,7 +45,8 @@ public partial class DockWindow
     return new DockTileModel
     {
       EntryId = DockStacks.Prefix + group.Id, DisplayName = group.Name,
-      ToolTipText = $"{group.Name}（{group.ItemIds.Count} 个应用）",
+      ToolTipText = TranslationCatalog.Format("Dock.Stacks.GroupTooltip", "{0}（{1} 个应用）",
+        group.Name, group.ItemIds.Count),
       Icon = icon, IconSize = DockSettings.FixedIconSize * DockScale,
       TileMargin = new Thickness(4 * DockScale, 0, 4 * DockScale, 0),
     };
@@ -61,17 +63,17 @@ public partial class DockWindow
         System.Windows.Interop.HwndSource)?.Handle ?? 0;
     if (editing)
     {
-      _ = menu.Items.Add(MenuItem("展开到 Dock", () =>
+      _ = menu.Items.Add(MenuItem(TranslationCatalog.Get("Dock.Stacks.Expand", "展开到 Dock"), () =>
       {
         DockStacks.Dissolve(_services!.Layouts.Dock, group);
         try { _services.Layouts.SaveDock(); }
         catch (StorageException)
         {
-          ShowFailureNotice("未能保存，原来的收纳已恢复。");
+          ShowFailureNotice(TranslationCatalog.Get("Dock.Stacks.SaveFailedShort", "未能保存，原来的收纳已恢复。"));
         }
         RefreshTiles();
       }));
-      _ = menu.Items.Add(MenuItem("从 Dock 移除", () =>
+      _ = menu.Items.Add(MenuItem(TranslationCatalog.Get("Dock.Remove", "从 Dock 移除"), () =>
         OnUnpinRequested(this, DockStacks.Prefix + group.Id)));
     }
     else

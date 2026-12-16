@@ -189,6 +189,10 @@ internal sealed partial class AppHost
             if (_settings?.IsVisible == true) _settings.PositionOnPrimary();
             foreach (Window window in _application.Windows)
                 if (window is GlassWindow glassWindow) glassWindow.ConstrainCurrentBoundsToPrimary();
+            // 桌面小组件是桌面级的：投影重绑期间会被一并隐藏，这里按启用状态重新显示并贴回右上角。
+            if (widget_ is not null) widget_.SetEnabled(widget_.IsWidgetEnabled);
+            // 台前调度同理：重绑期间会被隐藏，这里按启用状态重新显示并贴回主屏左缘。
+            if (stage_manager_ is not null) stage_manager_.SetEnabled(stage_manager_.IsStageManagerEnabled);
             if (rebound)
             {
                 _dock?.ResumeAfterPrimaryDisplayChange(_restoreDockAfterDisplayChange);

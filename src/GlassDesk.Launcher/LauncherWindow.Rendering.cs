@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using GlassDesk.Core.Localization;
 using GlassDesk.Core.Models;
 using GlassDesk.UI.Controls;
 
@@ -81,9 +82,17 @@ public partial class LauncherWindow
         PreviousPage.IsEnabled = _view.Page > 0;
         NextPage.IsEnabled = _view.Page < _view.PageCount - 1;
         if (slots.Count == 0)
-            _notice = _view.IsSearching ? "没有匹配的应用。" : "应用库为空。使用“添加”导入文件、文件夹或网址。";
-        else if (_notice is "没有匹配的应用。" or "应用库为空。使用“添加”导入文件、文件夹或网址。")
+        {
+            _notice = _view.IsSearching
+                ? TranslationCatalog.Get("Launcher.Empty.NoMatch", "没有匹配的应用。")
+                : TranslationCatalog.Get("Launcher.Empty.LibraryEmpty", "应用库为空。使用“添加”导入文件、文件夹或网址。");
+            _emptyStateNotice = true;
+        }
+        else if (_emptyStateNotice)
+        {
             _notice = null;
+            _emptyStateNotice = false;
+        }
         RefreshDiagnostics();
         RenderGroup();
         ApplyContentReveal(_hasTransformPath ? _containerMotion?.CurrentFrame.ContentOpacity ?? 1 : 1);
@@ -96,7 +105,9 @@ public partial class LauncherWindow
         var isGroup = slot.Kind == LauncherSlotKind.Group;
         var id = isGroup ? slot.Group?.Id : slot.ItemId;
         var entry = isGroup ? null : _services?.Library.Find(id);
-        var title = isGroup ? slot.Group?.Name ?? "新建分组" : entry?.DisplayName ?? "未知应用";
+        var title = isGroup
+            ? slot.Group?.Name ?? TranslationCatalog.Get("Launcher.Tile.NewGroup", "新建分组")
+            : entry?.DisplayName ?? TranslationCatalog.Get("Launcher.Tile.UnknownApp", "未知应用");
         var missing = entry?.IsTargetMissing == true;
         var text = new TextBlock
         {
@@ -127,7 +138,9 @@ public partial class LauncherWindow
         {
             Content = stack,
             Tag = id,
-            ToolTip = missing ? $"{title}：目标已失效。右键可重新定位。" : title,
+            ToolTip = missing
+                ? TranslationCatalog.Format("Launcher.Tile.MissingTarget", "{0}：目标已失效。右键可重新定位。", title)
+                : title,
             Margin = new Thickness(6, 4, 6, 4),
             Padding = new Thickness(4),
             MinWidth = 72,
@@ -139,7 +152,8 @@ public partial class LauncherWindow
             BorderBrush = Brushes.Transparent,
             BorderThickness = new Thickness(1),
         };
-        System.Windows.Automation.AutomationProperties.SetName(button, missing ? $"{title}，目标已失效" : title);
+        System.Windows.Automation.AutomationProperties.SetName(button,
+            missing ? TranslationCatalog.Format("Launcher.Tile.MissingTarget.Automation", "{0}，目标已失效", title) : title);
         button.Click += (_, _) => OnTileActivated(slot);
         if (!_view.IsSearching)
         {

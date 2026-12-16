@@ -12,6 +12,7 @@ namespace GlassDesk.Platform;
 public static class WindowStyles
 {
     private static readonly nint HwndTopmost = new(-1);
+    private static readonly nint HwndBottom = new(1);
     private const uint SwpNoSize = 0x0001;
     private const uint SwpNoMove = 0x0002;
     private const uint SwpNoActivate = 0x0010;
@@ -26,6 +27,34 @@ public static class WindowStyles
             return Dpi32.SetWindowPos(
                 window,
                 HwndTopmost,
+                0,
+                0,
+                0,
+                0,
+                SwpNoMove | SwpNoSize | SwpNoActivate);
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 把窗口压到 Z 序最底，让普通窗口盖住它，但仍留在桌面之上。
+    /// </summary>
+    /// <remarks>
+    /// 这是桌面级小组件的关键：窗口非置顶、又不激活，于是贴在桌面、
+    /// 被任何普通窗口遮挡。不改变位置与尺寸，也不抢焦点。
+    /// </remarks>
+    public static bool SendToBottomWithoutActivation(nint window)
+    {
+        if (window == 0) return false;
+
+        try
+        {
+            return Dpi32.SetWindowPos(
+                window,
+                HwndBottom,
                 0,
                 0,
                 0,

@@ -7,10 +7,10 @@ namespace GlassDesk.Platform.Input;
 /// <summary>监听单击 Win：单击时打开窗口切换，按组合键时把暂扣的 Win 前缀补回去。</summary>
 /// <remarks>
 /// <para>
-/// <b>补回的 Win 必须和真实键盘一致</b>：左 Win 不带扩展位、右 Win 带扩展位（统一走
-/// <see cref="Shell.WindowsShellCommands.WindowsKey"/>）。系统按扩展位区分左右 Win；若补回的
-/// 「按下」带了扩展位、而随后的真实「抬起」不带，系统会把它们当成两个键，于是有一个 Win 永远
-/// 停在按下状态——窗口切换打不开，之后每次按键又都被当成 Win 组合键，Windows 快捷键等于全废。
+/// <b>补回的 Win 必须和真实键盘一致</b>：左、右 Win 都是扩展键，只有虚键码分左右（统一走
+/// <see cref="Shell.WindowsShellCommands.WindowsKey"/>）。若补回的「按下」与随后的真实
+/// 「抬起」扩展位不一致，系统会把它们当成两个键，于是有一个 Win 永远停在按下状态——
+/// 窗口切换打不开，之后每次按键又都被当成 Win 组合键，Windows 快捷键等于全废。
 /// </para>
 /// <para>
 /// <b>注入换一条线程做，不在钩子线程上就地注入。</b>WH_KEYBOARD_LL 的回调由系统派发到安装钩子的
@@ -100,9 +100,9 @@ public sealed class WinKeyWindowSwitcher : IDisposable
   private (ushort Key, uint Flags)[] ChordPayload(ushort key, uint flags)
   {
     var keys = new List<(ushort Key, uint Flags)>(3);
-    // 补回的 Win 必须与真实键盘一致（见 WindowsShellCommands.WindowsKey）：
-    // 左 Win 不带扩展位、右 Win 带扩展位。带错扩展位就会和随后的真实「抬起」对不上，
-    // 在系统里留下一个松不开的 Win 键，Windows 快捷键随之全废。
+    // 补回的 Win 必须与真实键盘一致（见 WindowsShellCommands.WindowsKey）：左右 Win 都带
+    // 扩展位。带错扩展位就会和随后的真实「抬起」对不上，在系统里留下一个松不开的 Win 键，
+    // Windows 快捷键随之全废。
     if ((gesture_.ForwardedWindowsKeys & 1) != 0)
       keys.Add(WindowsShellCommands.WindowsKey(right: false, up: false));
     if ((gesture_.ForwardedWindowsKeys & 2) != 0)

@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using GlassDesk.AppServices;
 using GlassDesk.Core.Contracts;
+using GlassDesk.Core.Localization;
 using GlassDesk.Core.Models;
 using GlassDesk.Core.Storage;
 using Microsoft.Win32;
@@ -18,7 +19,9 @@ public partial class DockToolGroupEditor : Window
   {
     InitializeComponent();
     _services = services;
-    Title = group is null ? "新建软件聚合" : "编辑软件聚合";
+    Title = group is null
+      ? TranslationCatalog.Get("DockEditor.Title.New", "新建应用分组")
+      : TranslationCatalog.Get("DockEditor.Title.Edit", "编辑应用分组");
     GroupNameInput.Text = group?.Name ?? string.Empty;
     LoadChoices(group?.ItemIds ?? []);
     Loaded += (_, _) => _ = GroupNameInput.Focus();
@@ -43,7 +46,7 @@ public partial class DockToolGroupEditor : Window
     {
       _ = AppChoices.Children.Add(new TextBlock
       {
-        Text = "应用库里还没有软件。点击“导入软件”添加。",
+        Text = TranslationCatalog.Get("DockEditor.Empty", "应用库里还没有应用。点击“导入软件”添加。"),
         Margin = new Thickness(4, 8, 4, 8),
         TextWrapping = TextWrapping.Wrap,
       });
@@ -66,10 +69,10 @@ public partial class DockToolGroupEditor : Window
   {
     var picker = new OpenFileDialog
     {
-      Title = "选择要加入聚合的软件",
+      Title = TranslationCatalog.Get("DockEditor.ChooseApps", "选择要加入分组的应用"),
       Multiselect = true,
       DereferenceLinks = false,
-      Filter = "程序或快捷方式|*.exe;*.lnk",
+      Filter = TranslationCatalog.Get("DockEditor.Filter", "程序或快捷方式|*.exe;*.lnk"),
     };
 
     if (picker.ShowDialog(this) != true)
@@ -97,15 +100,16 @@ public partial class DockToolGroupEditor : Window
       {
         MessageBox.Show(this,
           string.Join(Environment.NewLine, result.Failures
-            .Select(failure => failure.Source + "："
+            .Select(failure => failure.Source
+              + TranslationCatalog.Get("App.FailureSeparator", "：")
               + failure.Message)),
-          "部分软件未能导入", MessageBoxButton.OK,
+          TranslationCatalog.Get("DockEditor.ImportPartial", "部分软件未能导入"), MessageBoxButton.OK,
           MessageBoxImage.Warning);
       }
     }
     catch (StorageException ex)
     {
-      MessageBox.Show(this, ex.Message, "导入软件失败",
+      MessageBox.Show(this, ex.Message, TranslationCatalog.Get("DockEditor.ImportFailed", "导入软件失败"),
         MessageBoxButton.OK, MessageBoxImage.Warning);
     }
   }
@@ -120,7 +124,8 @@ public partial class DockToolGroupEditor : Window
 
     if (name.Length == 0 || items.Count == 0)
     {
-      MessageBox.Show(this, "请填写名称，并至少选择一个软件。", "软件聚合",
+      MessageBox.Show(this, TranslationCatalog.Get("DockEditor.Validation", "请填写分组名称，并至少选择一个应用。"),
+        TranslationCatalog.Get("DockEditor.Caption", "应用分组"),
         MessageBoxButton.OK, MessageBoxImage.Information);
       return;
     }

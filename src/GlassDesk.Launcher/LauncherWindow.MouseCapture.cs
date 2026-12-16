@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
+using GlassDesk.Core.Localization;
 using GlassDesk.Core.Models;
 using GlassDesk.Core.Storage;
 using GlassDesk.Platform.Displays;
@@ -83,10 +84,10 @@ public partial class LauncherWindow
                 if (!ApplyFolderDrop(local, exchange)) PlaceIconAtPointer(local, exchange, true);
             }
             _dropCommitted = _workspace.Commit(_dragEdit);
-            if (!_dropCommitted) ShowNotice("拖拽期间布局或应用库已变化，请重试。");
+            if (!_dropCommitted) ShowNotice(TranslationCatalog.Get("Launcher.Notice.DragLayoutChanged", "拖拽期间布局或应用库已变化，请重试。"));
         }
         catch (Exception ex) when (ex is StorageException or InvalidOperationException or ArgumentException)
-        { ShowNotice("拖拽未保存，原布局已恢复：" + ex.Message); }
+        { ShowNotice(TranslationCatalog.Get("Launcher.Notice.DragSaveFailed", "拖拽未保存，原布局已恢复：") + ex.Message); }
         finally { EndCapturedIconDrag(); }
     }
 

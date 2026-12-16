@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using GlassDesk.Core.Localization;
 using GlassDesk.Platform.Shell;
 
 namespace GlassDesk.App.TopBar;
@@ -22,15 +23,23 @@ public partial class TopBarWindow
     // 依据供电来源显示闪电，充满后接着电源也能与电池供电区分。
     BatteryButton.Tag = battery?.Connected == true;
     BatteryPercent.Text = battery?.Percent is { } percent ? $"{percent}%" : "—";
-    var state = battery is null ? "无法读取电池状态"
-      : !battery.HasBattery ? "未检测到电池"
-      : battery.Charging ? "正在充电"
-      : battery.Connected == true ? "已接通电源" : "正在使用电池";
-    if (battery?.EnergySaver == true) state += " · 节能模式";
+    var state = battery is null
+      ? TranslationCatalog.Get("TopBar.Battery.Unreadable", "无法读取电池状态")
+      : !battery.HasBattery
+        ? TranslationCatalog.Get("TopBar.Battery.NoBattery", "未检测到电池")
+        : battery.Charging
+          ? TranslationCatalog.Get("TopBar.Battery.Charging", "正在充电")
+          : battery.Connected == true
+            ? TranslationCatalog.Get("TopBar.Battery.Connected", "已接通电源")
+            : TranslationCatalog.Get("TopBar.Battery.Discharging", "正在使用电池");
+    if (battery?.EnergySaver == true)
+      state += TranslationCatalog.Get("TopBar.Battery.EnergySaver", " · 节能模式");
     if (battery is { Connected: false, RemainingSeconds: { } seconds })
-      state += $"\n预计剩余 {seconds / 3600} 小时 {seconds % 3600 / 60} 分钟";
+      state += TranslationCatalog.Format("TopBar.Battery.Remaining",
+        "\n预计剩余 {0} 小时 {1} 分钟", seconds / 3600, seconds % 3600 / 60);
     BatterySummary.Text = state;
-    BatteryButton.ToolTip = $"电池 {BatteryPercent.Text} · {state}";
+    BatteryButton.ToolTip = TranslationCatalog.Format("TopBar.Battery.ToolTipFormat",
+      "电池 {0} · {1}", BatteryPercent.Text, state);
   }
 
   private void OnBattery(object sender, RoutedEventArgs e)
@@ -46,7 +55,8 @@ public partial class TopBarWindow
   {
     if (notification_loading_) return;
     notification_loading_ = true;
-    NotificationStatus.Text = "正在同步通知…";
+    NotificationStatus.Text = TranslationCatalog.Get(
+      "TopBar.Notifications.Syncing", "正在同步通知…");
     try
     {
       var snapshot = await SystemNotifications.ReadAsync(requestAccess);
@@ -55,7 +65,9 @@ public partial class TopBarWindow
         AppContext.BaseDirectory, "GlassDesk.Identity.msix"));
       NotificationStatus.Text = snapshot.Access ==
           NotificationAccess.RequiresInstallation && !component_available
-        ? "系统通知同步暂未开放。" : snapshot.Status;
+        ? TranslationCatalog.Get("TopBar.Notifications.ComponentMissing",
+          "通知组件未安装。请重新运行 GlassDesk 安装包，或查看安装目录中的 INSTALL-NOTIFICATIONS.md。")
+        : snapshot.Status;
       NotificationAccessButton.Visibility = snapshot.Access is
           NotificationAccess.RequiresInstallation
           or NotificationAccess.RequiresPermission
@@ -64,7 +76,8 @@ public partial class TopBarWindow
         ? Visibility.Visible : Visibility.Collapsed;
       NotificationAccessButton.Content = snapshot.Access ==
           NotificationAccess.RequiresInstallation
-        ? "安装通知组件…" : "授权通知访问…";
+        ? TranslationCatalog.Get("TopBar.Notifications.InstallComponent", "安装通知组件…")
+        : TranslationCatalog.Get("TopBar.Notifications.AuthorizeAccess", "授权通知访问…");
       NotificationItems.Children.Clear();
       foreach (var item in snapshot.Items)
       {
@@ -73,7 +86,8 @@ public partial class TopBarWindow
         var dismiss = new Button
         {
           Content = "×", Style = (Style)FindResource("PanelAction"),
-          ToolTip = "清除此通知", Padding = new Thickness(6),
+          ToolTip = TranslationCatalog.Get("TopBar.Notifications.Dismiss", "清除此通知"),
+          Padding = new Thickness(6),
         };
         DockPanel.SetDock(dismiss, System.Windows.Controls.Dock.Right);
         header.Children.Add(dismiss);
@@ -111,7 +125,8 @@ public partial class TopBarWindow
           catch (Exception error) when (error is COMException
             or UnauthorizedAccessException)
           {
-            NotificationStatus.Text = "无法清除此通知，请检查通知访问权限。";
+            NotificationStatus.Text = TranslationCatalog.Get(
+              "TopBar.Notifications.DismissFailed", "无法清除此通知，请检查通知访问权限。");
           }
         };
         NotificationItems.Children.Add(card);
@@ -130,7 +145,8 @@ public partial class TopBarWindow
     NotificationAccessButton.IsEnabled = false;
     try
     {
-      NotificationStatus.Text = "正在安装通知组件…";
+      NotificationStatus.Text = TranslationCatalog.Get(
+        "TopBar.Notifications.Installing", "正在安装通知组件…");
       var result = await SystemNotifications.InstallAsync(
         Path.Combine(AppContext.BaseDirectory, "GlassDesk.Identity.msix"),
         AppContext.BaseDirectory);
@@ -140,7 +156,8 @@ public partial class TopBarWindow
       or UnauthorizedAccessException or OperationCanceledException
       or IOException)
     {
-      NotificationStatus.Text = "通知组件安装失败：" + error.Message;
+      NotificationStatus.Text = TranslationCatalog.Format(
+        "TopBar.Notifications.InstallFailed", "通知组件安装失败：{0}", error.Message);
     }
     finally { NotificationAccessButton.IsEnabled = true; }
   }

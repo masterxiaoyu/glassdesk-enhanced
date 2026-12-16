@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using GlassDesk.Core.Localization;
 using GlassDesk.Core.Models;
 using GlassDesk.UI.Controls;
 using GlassDesk.UI.Theming;
@@ -77,7 +78,9 @@ public partial class LauncherWindow
         var width = Math.Max(180, Math.Min(600, FolderCanvas.ActualWidth - 24));
         var naturalHeight = 104 + Math.Ceiling(group.ItemIds.Count / (double)GroupItems.Columns) * (AppIconSize + 48);
         var height = Math.Max(150, Math.Min(Math.Min(460, naturalHeight), FolderCanvas.ActualHeight - 24));
-        FolderHint.Text = $"{group.ItemIds.Count} 个应用 · " + (naturalHeight > height + 1 ? "滚轮查看更多 · " : "") + "长按可整理或拖出";
+        FolderHint.Text = TranslationCatalog.Format("Launcher.Folder.AppCount", "{0} 个应用 · ", group.ItemIds.Count)
+            + (naturalHeight > height + 1 ? TranslationCatalog.Get("Launcher.Folder.ScrollHint", "滚轮查看更多 · ") : "")
+            + TranslationCatalog.Get("Launcher.Folder.ArrangeHint", "长按可整理或拖出");
         _folderDestination = new Rect(Math.Max(0, (FolderCanvas.ActualWidth - width) / 2),
             Math.Max(0, (FolderCanvas.ActualHeight - height) / 2), width, height);
         GroupContent.Width = Math.Max(100, width - 36);

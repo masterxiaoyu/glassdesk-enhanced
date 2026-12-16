@@ -163,7 +163,8 @@ public sealed class StatusPanelTests
         Assert.False(SystemNotifications.HasIdentity);
         Assert.Equal(Visibility.Collapsed,
           ((Button)bar.FindName("NotificationAccessButton")).Visibility);
-        Assert.Equal("系统通知同步暂未开放。",
+        Assert.Equal(
+          "通知组件未安装。请重新运行 GlassDesk 安装包，或查看安装目录中的 INSTALL-NOTIFICATIONS.md。",
           ((TextBlock)bar.FindName("NotificationStatus")).Text);
         RenderPanel(notifications, "notifications");
         bar.SetEnabled(false);

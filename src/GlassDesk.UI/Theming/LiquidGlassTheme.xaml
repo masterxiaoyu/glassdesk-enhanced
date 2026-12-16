@@ -430,4 +430,137 @@
       </Setter.Value>
     </Setter>
   </Style>
+
+  <!--
+    设计令牌：圆角、间距与排版。玻璃界面共用同一套数值，
+    避免各面板出现相近却不一致的圆角、字号与间距。
+  -->
+  <CornerRadius x:Key="GlassRadiusWindow">22</CornerRadius>
+  <CornerRadius x:Key="GlassRadiusPanel">14</CornerRadius>
+  <CornerRadius x:Key="GlassRadiusControl">12</CornerRadius>
+  <CornerRadius x:Key="GlassRadiusSmall">8</CornerRadius>
+
+  <Thickness x:Key="GlassPageMargin">28</Thickness>
+  <Thickness x:Key="GlassSectionGap">0,4,0,14</Thickness>
+  <Thickness x:Key="GlassFieldGap">0,12,0,4</Thickness>
+  <Thickness x:Key="GlassHintGap">0,6,0,0</Thickness>
+  <Thickness x:Key="GlassStatusGap">0,8,0,14</Thickness>
+
+  <sys:Double x:Key="GlassFontSection">16</sys:Double>
+  <sys:Double x:Key="GlassFontSubsection">14</sys:Double>
+  <sys:Double x:Key="GlassFontField">13</sys:Double>
+  <sys:Double x:Key="GlassFontHint">12</sys:Double>
+
+  <Style x:Key="SectionHeading" TargetType="TextBlock">
+    <Setter Property="FontSize" Value="{StaticResource GlassFontSection}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="Foreground">
+      <Setter.Value>
+        <Binding Path="ForegroundBrush" RelativeSource="{RelativeSource AncestorType={x:Type Window}}"
+                 FallbackValue="{StaticResource LiquidControlText}" />
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="SubsectionHeading" TargetType="TextBlock" BasedOn="{StaticResource SectionHeading}">
+    <Setter Property="FontSize" Value="{StaticResource GlassFontSubsection}" />
+    <Setter Property="Margin" Value="0,10,0,4" />
+  </Style>
+
+  <Style x:Key="FieldLabel" TargetType="TextBlock">
+    <Setter Property="FontSize" Value="{StaticResource GlassFontField}" />
+    <Setter Property="Margin" Value="{StaticResource GlassFieldGap}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="Foreground">
+      <Setter.Value>
+        <Binding Path="ForegroundBrush" RelativeSource="{RelativeSource AncestorType={x:Type Window}}"
+                 FallbackValue="{StaticResource LiquidControlText}" />
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="FieldHint" TargetType="TextBlock">
+    <Setter Property="FontSize" Value="{StaticResource GlassFontHint}" />
+    <Setter Property="Margin" Value="{StaticResource GlassHintGap}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="LineHeight" Value="18" />
+    <Setter Property="Foreground">
+      <Setter.Value>
+        <Binding Path="SecondaryForegroundBrush" RelativeSource="{RelativeSource AncestorType={x:Type Window}}"
+                 FallbackValue="{StaticResource LiquidControlMuted}" />
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="SectionSeparator" TargetType="Separator">
+    <Setter Property="Margin" Value="{StaticResource GlassSectionGap}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Separator">
+          <Border Height="1" SnapsToDevicePixels="True" Background="{TemplateBinding Background}" />
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+    <Setter Property="Background">
+      <Setter.Value>
+        <Binding Path="PanelBorderBrush" RelativeSource="{RelativeSource AncestorType={x:Type Window}}"
+                 FallbackValue="{StaticResource LiquidControlEdge}" />
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- 折叠区：把不常改的底层参数收进「高级」，展开时用同一套玻璃风格。 -->
+  <Style x:Key="GlassExpander" TargetType="Expander">
+    <Setter Property="Foreground">
+      <Setter.Value>
+        <Binding Path="ForegroundBrush" RelativeSource="{RelativeSource AncestorType={x:Type Window}}"
+                 FallbackValue="{StaticResource LiquidControlText}" />
+      </Setter.Value>
+    </Setter>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Expander">
+          <StackPanel>
+            <ToggleButton x:Name="HeaderToggle" Focusable="False" Cursor="Hand"
+                          Content="{TemplateBinding Header}"
+                          Foreground="{TemplateBinding Foreground}"
+                          IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+              <ToggleButton.Template>
+                <ControlTemplate TargetType="ToggleButton">
+                  <controls:PhoneBorder Background="Transparent" Padding="0,7">
+                    <DockPanel>
+                      <Path x:Name="Arrow" DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,8,0"
+                            Data="M 0,0 L 5,5 L 0,10" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.6"
+                            StrokeStartLineCap="Round" StrokeEndLineCap="Round">
+                        <Path.RenderTransform>
+                          <RotateTransform Angle="0" CenterX="2.5" CenterY="5" />
+                        </Path.RenderTransform>
+                      </Path>
+                      <ContentPresenter VerticalAlignment="Center" />
+                    </DockPanel>
+                  </controls:PhoneBorder>
+                  <ControlTemplate.Triggers>
+                    <Trigger Property="IsChecked" Value="True">
+                      <Setter TargetName="Arrow" Property="RenderTransform">
+                        <Setter.Value>
+                          <RotateTransform Angle="90" CenterX="2.5" CenterY="5" />
+                        </Setter.Value>
+                      </Setter>
+                    </Trigger>
+                  </ControlTemplate.Triggers>
+                </ControlTemplate>
+              </ToggleButton.Template>
+            </ToggleButton>
+            <ContentPresenter x:Name="Body" Visibility="Collapsed" />
+          </StackPanel>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsExpanded" Value="True">
+              <Setter TargetName="Body" Property="Visibility" Value="Visible" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
 </ResourceDictionary>

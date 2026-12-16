@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using GlassDesk.AppServices;
 using GlassDesk.Core.Contracts;
+using GlassDesk.Core.Localization;
 using GlassDesk.Core.Models;
 using GlassDesk.Core.Models.Settings;
 using GlassDesk.Core.Storage;
@@ -18,24 +19,24 @@ public partial class LauncherWindow
     {
         var menu = CreateTrackedContextMenu();
         menu.PlacementTarget = sender as Button;
-        AddMenu(menu, "从桌面批量添加…", AddFromDesktop);
-        AddMenu(menu, "文件、程序或快捷方式…", () =>
+        AddMenu(menu, TranslationCatalog.Get("Launcher.Add.FromDesktop", "从桌面批量添加…"), AddFromDesktop);
+        AddMenu(menu, TranslationCatalog.Get("Launcher.Add.File", "文件、程序或快捷方式…"), () =>
         {
             var picker = CreateImportFilePicker();
             if (ShowModalDialog(() => picker.ShowDialog(this))) ImportPaths(picker.FileNames);
         });
-        AddMenu(menu, "文件夹…", () =>
+        AddMenu(menu, TranslationCatalog.Get("Launcher.Add.Folder", "文件夹…"), () =>
         {
             var picker = new OpenFolderDialog();
             if (ShowModalDialog(() => picker.ShowDialog(this))) ImportPaths([picker.FolderName]);
         });
-        AddMenu(menu, "网站…", AddWebsite);
+        AddMenu(menu, TranslationCatalog.Get("Launcher.Add.Website", "网站…"), AddWebsite);
         menu.IsOpen = true;
     }
 
     // 保留 .lnk 来源，避免选择器提前解析目标而丢失名称、参数和自定义图标。
     private static OpenFileDialog CreateImportFilePicker() => new()
-    { Multiselect = true, DereferenceLinks = false, Filter = "所有文件|*.*" };
+    { Multiselect = true, DereferenceLinks = false, Filter = TranslationCatalog.Get("Launcher.Filter.AllFiles", "所有文件|*.*") };
 
     private void AddFromDesktop()
     {
@@ -55,28 +56,32 @@ public partial class LauncherWindow
             var imported = result.Added.Concat(result.Duplicates).Select(item => item.Id).Distinct().ToList();
             var placed = imported.Count(id => !before.Contains(id) && _workspace is not null
                 && LauncherLayoutRules.AppIds(_workspace.Layout).Contains(id));
-            var summary = $"已添加到启动台 {placed} 项，已有 {imported.Count - placed}，失败 {result.Failures.Count}。";
+            var summary = TranslationCatalog.Format("Launcher.Import.Summary",
+                "已添加到启动台 {0} 项，已有 {1}，失败 {2}。", placed, imported.Count - placed, result.Failures.Count);
             if (result.Failures.Count > 0) summary += " " + result.Failures[0].Message;
             ShowNotice(summary, autoDismiss: result.Failures.Count == 0);
             if (result.Failures.Count > 0)
                 ShowModalDialog(() =>
                 {
                     MessageBox.Show(this, summary + Environment.NewLine + string.Join(Environment.NewLine,
-                        result.Failures.Select(failure => failure.Source + "：" + failure.Message)),
-                        "导入结果", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        result.Failures.Select(failure => failure.Source
+                            + TranslationCatalog.Get("App.FailureSeparator", "：") + failure.Message)),
+                        TranslationCatalog.Get("Launcher.Import.Result", "导入结果"), MessageBoxButton.OK, MessageBoxImage.Warning);
                     return true;
                 });
             RefreshLibrary();
         }
         catch (StorageException ex)
         {
-            ShowNotice("应用库写入失败；请检查数据目录并重试：" + ex.Message);
+            ShowNotice(TranslationCatalog.Get("Launcher.Import.SaveFailed", "应用库写入失败；请检查数据目录并重试：") + ex.Message);
         }
     }
 
     private void AddWebsite()
     {
-        var values = AskFields("添加网站", ("网站地址", "https://"), ("显示名称", ""));
+        var values = AskFields(TranslationCatalog.Get("Launcher.AddWebsite.Title", "添加网站"), -1,
+            (TranslationCatalog.Get("Launcher.AddWebsite.Url", "网站地址"), "https://"),
+            (TranslationCatalog.Get("Launcher.AddWebsite.Name", "显示名称"), ""));
         if (values is null || _services is null) return;
         try
         {
@@ -85,10 +90,15 @@ public partial class LauncherWindow
             { Source = values[0], DisplayName = values[1], IsUrl = true }]);
             ShowNotice(result.Failures.Count > 0 ? result.Failures[0].Message
                 : result.Added.Concat(result.Duplicates).Any(item => !before.Contains(item.Id))
-                    ? "网站已添加。" : "此网站已在启动台中。", autoDismiss: result.Failures.Count == 0);
+                    ? TranslationCatalog.Get("Launcher.Website.Added", "网站已添加。")
+                    : TranslationCatalog.Get("Launcher.Website.Exists", "此网站已在启动台中。"),
+                autoDismiss: result.Failures.Count == 0);
             RefreshLibrary();
         }
-        catch (StorageException ex) { ShowNotice("网站记录未能保存：" + ex.Message); }
+        catch (StorageException ex)
+        {
+            ShowNotice(TranslationCatalog.Get("Launcher.Website.SaveFailed", "网站记录未能保存：") + ex.Message);
+        }
     }
 
     private void RenameGroup(string groupId)
@@ -96,7 +106,8 @@ public partial class LauncherWindow
         var group = _workspace?.Layout.Pages.SelectMany(page => page.Slots)
             .SingleOrDefault(slot => slot.Group?.Id == groupId)?.Group;
         if (group is null) return;
-        var values = AskFields("重命名文件夹", ("名称", group.Name));
+        var values = AskFields(TranslationCatalog.Get("Launcher.RenameGroup.Title", "重命名文件夹"), -1,
+            (TranslationCatalog.Get("Launcher.Field.Name", "名称"), group.Name));
         if (values is not null) CommitEdit(layout => LauncherLayoutEditor.RenameGroup(layout, groupId, values[0]));
     }
 
@@ -104,20 +115,26 @@ public partial class LauncherWindow
     {
         var entry = _services?.Library.Find(id);
         if (entry is null || _services is null) return;
-        var values = AskFields("编辑应用", ("名称", entry.DisplayName),
-            ("搜索别名（逗号分隔）", string.Join(", ", entry.SearchAliases)),
-            ("自定义图标路径（留空保持现状）", ""));
+        var values = AskFields(TranslationCatalog.Get("Launcher.EditEntry.Title", "编辑应用"), 2,
+            (TranslationCatalog.Get("Launcher.Field.Name", "名称"), entry.DisplayName),
+            (TranslationCatalog.Get("Launcher.EditEntry.Aliases", "搜索别名（逗号分隔）"), string.Join(", ", entry.SearchAliases)),
+            (TranslationCatalog.Get("Launcher.EditEntry.Icon", "自定义图标路径（留空保持现状）"), ""));
         if (values is null) return;
         try
         {
             var aliases = values[1].Split([',', '，'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             if (!_services.Editor.Edit(id, values[0], aliases, string.IsNullOrWhiteSpace(values[2]) ? null : values[2]))
-                ShowNotice("编辑内容无效；名称应为 1–120 字，图标须为可读取的图片文件。");
-            else { ShowNotice("应用已更新。", autoDismiss: true); RefreshLibrary(); }
+                ShowNotice(TranslationCatalog.Get("Launcher.EditEntry.Invalid",
+                    "编辑内容无效；名称应为 1–120 字，图标须为可读取的图片文件。"));
+            else
+            {
+                ShowNotice(TranslationCatalog.Get("Launcher.EditEntry.Updated", "应用已更新。"), autoDismiss: true);
+                RefreshLibrary();
+            }
         }
         catch (Exception ex) when (ex is StorageException or IOException or UnauthorizedAccessException)
         {
-            ShowNotice("编辑未能保存，原记录已恢复：" + ex.Message);
+            ShowNotice(TranslationCatalog.Get("Launcher.EditEntry.SaveFailed", "编辑未能保存，原记录已恢复：") + ex.Message);
         }
     }
 
@@ -133,7 +150,7 @@ public partial class LauncherWindow
         }
         else
         {
-            var picker = new OpenFileDialog { Filter = "所有文件|*.*" };
+            var picker = new OpenFileDialog { Filter = TranslationCatalog.Get("Launcher.Filter.AllFiles", "所有文件|*.*") };
             if (ShowModalDialog(() => picker.ShowDialog(this))) target = picker.FileName;
         }
         if (target is null) return;
@@ -142,7 +159,7 @@ public partial class LauncherWindow
         RefreshLibrary();
     }
 
-    private string[]? AskFields(string title, params (string Label, string Value)[] fields)
+    private string[]? AskFields(string title, int iconFieldIndex, params (string Label, string Value)[] fields)
     {
         var dialog = new GlassPromptWindow
         {
@@ -152,18 +169,27 @@ public partial class LauncherWindow
         };
         var panel = new StackPanel { Margin = new Thickness(18) };
         var inputs = new List<TextBox>();
-        foreach (var field in fields)
+        for (var i = 0; i < fields.Length; i++)
         {
+            var field = fields[i];
             panel.Children.Add(new TextBlock { Text = field.Label, Margin = new Thickness(0, 6, 0, 3) });
             var box = new TextBox { Text = field.Value, MinHeight = 28 };
             System.Windows.Automation.AutomationProperties.SetName(box, field.Label);
-            if (field.Label.Contains("图标", StringComparison.Ordinal))
+            if (i == iconFieldIndex)
             {
                 var row = new DockPanel();
-                var browse = new Button { Content = "选择…", MinWidth = 72, Margin = new Thickness(6, 0, 0, 0) };
+                var browse = new Button
+                {
+                    Content = TranslationCatalog.Get("Launcher.Prompt.Browse", "选择…"),
+                    MinWidth = 72, Margin = new Thickness(6, 0, 0, 0),
+                };
                 browse.Click += (_, _) =>
                 {
-                    var picker = new OpenFileDialog { Filter = "图片文件|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.ico|所有文件|*.*" };
+                    var picker = new OpenFileDialog
+                    {
+                        Filter = TranslationCatalog.Get("Launcher.Prompt.Filter.Images",
+                            "图片文件|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.ico|所有文件|*.*"),
+                    };
                     if (ShowModalDialog(() => picker.ShowDialog(dialog))) box.Text = picker.FileName;
                 };
                 DockPanel.SetDock(browse, Dock.Right);
@@ -175,8 +201,16 @@ public partial class LauncherWindow
             inputs.Add(box);
         }
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
-        var cancel = new Button { Content = "取消", MinWidth = 70, IsCancel = true, Margin = new Thickness(0, 0, 8, 0) };
-        var save = new Button { Content = "保存", MinWidth = 70, IsDefault = true };
+        var cancel = new Button
+        {
+            Content = TranslationCatalog.Get("Launcher.Prompt.Cancel", "取消"),
+            MinWidth = 70, IsCancel = true, Margin = new Thickness(0, 0, 8, 0),
+        };
+        var save = new Button
+        {
+            Content = TranslationCatalog.Get("Launcher.Prompt.Save", "保存"),
+            MinWidth = 70, IsDefault = true,
+        };
         save.Click += (_, _) => dialog.DialogResult = true;
         actions.Children.Add(cancel);
         actions.Children.Add(save);

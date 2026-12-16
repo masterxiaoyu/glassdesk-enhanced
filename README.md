@@ -3,11 +3,11 @@
 给 Windows 换一套桌面布局：常用应用放进悬浮 Dock，
 同类软件拖到一起收纳，网络、音量和电量留在顶部菜单栏。
 
-**Windows 11 x64 · 免费使用 · 当前公开预览版 1.6.0-preview.13**
+**Windows 11 x64 · 免费使用 · 当前公开预览版 1.6.0-preview.20**
 
-[下载安装版](https://github.com/masterxiaoyu/glassdesk-enhanced/releases/download/v1.6.0-preview.13/GlassDesk-1.6.0-preview.13-win-x64-Setup.exe) ·
-[下载便携版](https://github.com/masterxiaoyu/glassdesk-enhanced/releases/download/v1.6.0-preview.13/GlassDesk-1.6.0-preview.13-win-x64-portable.zip) ·
-[版本说明](https://github.com/masterxiaoyu/glassdesk-enhanced/releases/tag/v1.6.0-preview.13)
+[下载安装版](https://github.com/masterxiaoyu/glassdesk-enhanced/releases/download/v1.6.0-preview.20/GlassDesk-1.6.0-preview.20-win-x64-Setup.exe) ·
+[下载便携版](https://github.com/masterxiaoyu/glassdesk-enhanced/releases/download/v1.6.0-preview.20/GlassDesk-1.6.0-preview.20-win-x64-portable.zip) ·
+[版本说明](https://github.com/masterxiaoyu/glassdesk-enhanced/releases/tag/v1.6.0-preview.20)
 
 
 
@@ -28,6 +28,11 @@
   Win+D、Win+E 等组合键继续使用。
 - **全屏休眠**：全屏应用运行时收起 Dock 和菜单栏，暂停背景处理，
   退出全屏后恢复；隐藏启动台后释放不再使用的页面和图标资源。
+- **桌面小组件**：桌面右上角常驻时钟与农历，也可显示 CPU、内存、磁盘、
+  网络和电池状态；位于窗口下方，点击穿透，不遮挡工作内容。
+- **台前调度**：把主屏已打开的窗口列在屏幕左缘，指针移到左边缘即滑出，
+  点击一项即可把对应窗口带到前台。
+- **界面语言**：在“外观 → 界面语言”中切换简体中文与英文，保存后立即生效。
 
 接通电源时，电池图标显示闪电；使用电池时显示电量条。
 有线连接与 Wi-Fi 共用一个网络入口，有线连接优先显示。
@@ -40,7 +45,8 @@ Windows 图标右键保留系统快捷菜单；右键 GlassDesk 名称或后台�
 1. 下载上方安装版，或将便携版完整解压到可写文件夹。
 2. 运行 `GlassDesk.exe`，把常用应用拖入 Dock。
 3. 右键 Dock 打开“设置”，在“Dock → 任务栏模式”选择喜欢的布局。
-4. 在“外观”中调整透明度、图标与文字亮度；在“快捷操作”中设置快捷键。
+4. 在“外观”中调整界面语言、透明度、图标与文字亮度；在“快捷操作”中设置快捷键。
+5. 在“桌面小组件”中勾选时钟、农历与系统状态；在“台前调度”中开启窗口栏。
 
 使用安装版更新时，请先退出正在运行的 GlassDesk。
 设置、应用库和布局保存在程序目录下的 `Data` 文件夹，更新前建议备份。
@@ -54,6 +60,8 @@ Windows 图标右键保留系统快捷菜单；右键 GlassDesk 名称或后台�
   不同系统版本、缩放比例与显卡驱动下的表现可能不同。
 - 顶部应用菜单仅显示软件实际提供的菜单。
   使用自绘菜单的软件，仍需在其窗口内操作。
+- 界面语言支持简体中文与英文；英文界面仍在逐步完善，
+  部分位置可能暂时保留中文，欢迎反馈未翻译的内容。
 - **完整系统通知同步暂未开放**，不属于本次公开包的可用功能。
   音量、电池、网络和日历不受影响。
 - 本版安装程序尚未进行受信任的代码签名，Windows 可能显示安全提示。

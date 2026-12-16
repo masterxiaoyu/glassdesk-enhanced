@@ -19,6 +19,8 @@ public static class SettingsPageEditor
         target.Display = source.Display;
         target.Performance = source.Performance;
         target.DesktopTaskbar = source.DesktopTaskbar;
+        target.Widgets = source.Widgets;
+        target.StageManager = source.StageManager;
     }
 
     public static GlassDeskSettings ResetPage(GlassDeskSettings settings, string pageName)
@@ -27,7 +29,7 @@ public static class SettingsPageEditor
         switch (pageName)
         {
             case "外观":
-                copy.Appearance = new() { DockCornerRadius = settings.Appearance.DockCornerRadius };
+                copy.Appearance = new() { DockCornerRadius = settings.Appearance.DockCornerRadius, Language = settings.Appearance.Language };
                 break;
             case "Dock":
                 copy.Dock = new() { TargetDisplayId = settings.Dock.TargetDisplayId };
@@ -38,6 +40,8 @@ public static class SettingsPageEditor
             case "显示器": copy.Display = new(); copy.Dock.TargetDisplayId = null; break;
             case "性能": copy.Performance = new(); break;
             case "桌面与任务栏": copy.DesktopTaskbar = new(); break;
+            case "小组件": copy.Widgets = new(); break;
+            case "台前调度": copy.StageManager = new(); break;
             default: throw new ArgumentException("此页面没有可重置的配置。", nameof(pageName));
         }
         return copy;
@@ -63,6 +67,7 @@ public static class SettingsPageEditor
             || !Range(settings.Appearance.DockBuiltinIconBrightness, 0, 1)
             || !Range(settings.Appearance.LauncherTextBrightness, 0, 1)
             || !Enum.IsDefined(settings.Appearance.Theme)
+            || !Enum.IsDefined(settings.Appearance.Language)
             || !Enum.IsDefined(settings.Appearance.GlassMaterial)) return "外观数值超出允许范围。";
         var shortcuts = settings.Shortcuts;
         if (!Range(shortcuts.HotCornerDwellMs, 100, 3000) || !Enum.IsDefined(shortcuts.HotCornerTarget)

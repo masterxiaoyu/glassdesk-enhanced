@@ -1,4 +1,5 @@
 using System.Windows;
+using GlassDesk.Core.Localization;
 using GlassDesk.Core.Models.Settings;
 
 namespace GlassDesk.Settings;
@@ -33,12 +34,13 @@ public partial class SettingsWindow
         {
             current.Performance = previous;
             LoadPerformanceControls();
-            PerformanceSettingsStatus.Text = "保存失败，已恢复原设置：" + error.Message;
+            PerformanceSettingsStatus.Text = TranslationCatalog.Get(
+                "Settings.SaveFailed.Restored", "保存失败，已恢复原设置：") + error.Message;
             return;
         }
         PerformanceSettingsChanged?.Invoke(this, EventArgs.Empty);
         PerformanceSettingsStatus.Text = current.Performance.AutoSuspendWhenFullscreen
-            ? "已启用全屏休眠，退出全屏后自动恢复。"
-            : "已关闭自动全屏休眠，仍可通过托盘手动休眠。";
+            ? TranslationCatalog.Get("Settings.Performance.SuspendOn", "已启用全屏休眠，退出全屏后自动恢复。")
+            : TranslationCatalog.Get("Settings.Performance.SuspendOff", "已关闭自动全屏休眠，仍可通过托盘手动休眠。");
     }
 }

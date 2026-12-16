@@ -10,6 +10,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using GlassDesk.AppServices;
+using GlassDesk.Core.Localization;
 using GlassDesk.Core.Models.Settings;
 using GlassDesk.Platform;
 using GlassDesk.Platform.Displays;
@@ -109,7 +110,8 @@ public partial class TopBarWindow : Window
 
   private void RefreshApplication()
   {
-    Clock.Text = DateTime.Now.ToString("M月d日 ddd HH:mm",
+    Clock.Text = DateTime.Now.ToString(
+      TranslationCatalog.Get("TopBar.Clock.Format", "M月d日 ddd HH:mm"),
       CultureInfo.CurrentCulture).Replace("星期", "周", StringComparison.Ordinal);
     var foreground = WindowControl.GetForegroundWindow();
     var identity = services_.Running.LastWindows.FirstOrDefault(window =>
@@ -130,8 +132,11 @@ public partial class TopBarWindow : Window
       application_window_ = 0;
       var own_window = Application.Current?.Windows.Cast<Window>().Any(window =>
         new WindowInteropHelper(window).Handle == foreground) == true;
-      ApplicationName.Text = own_window ? "GlassDesk" : "桌面";
-      ApplicationName.ToolTip = own_window ? "GlassDesk" : "桌面或系统界面";
+      ApplicationName.Text = own_window
+        ? "GlassDesk" : TranslationCatalog.Get("TopBar.Application.Desktop", "桌面");
+      ApplicationName.ToolTip = own_window
+        ? "GlassDesk"
+        : TranslationCatalog.Get("TopBar.Application.DesktopToolTip", "桌面或系统界面");
       ApplicationMenus.Children.Clear();
       return;
     }
@@ -157,7 +162,8 @@ public partial class TopBarWindow : Window
         // 应用退出或映像不可读时仍可显示已有进程名。
       }
     }
-    ApplicationName.ToolTip = "当前前台应用：" + identity.Title;
+    ApplicationName.ToolTip = TranslationCatalog.Format(
+      "TopBar.Application.ForegroundToolTip", "当前前台应用：{0}", identity.Title);
     ApplicationMenus.Children.Clear();
     var menu = NativeApplicationMenu.ForWindow(foreground);
     var entries = settings_.TopBarShowApplicationMenus
@@ -190,10 +196,15 @@ public partial class TopBarWindow : Window
     // 输入源，否则指示器会在菜单打开期间闪成 GlassDesk 自己的布局。
     if (foreground == 0 || foreground == handle_) return;
     var source = InputSource.Read(foreground);
-    if (source?.Handle == input_source_?.Handle) return;
+    // 中文输入法的中英文模式共用同一个 HKL，只有 IME 转换状态不同；
+    // 因此比较整个 InputSourceInfo（含 ImeNativeMode），而不是只比 Handle。
+    if (source == input_source_) return;
     input_source_ = source;
     InputSourceTag.Text = source?.Tag ?? string.Empty;
-    InputSourceButton.ToolTip = source is null ? "输入法" : "输入法：" + source.Name;
+    InputSourceButton.ToolTip = source is null
+      ? TranslationCatalog.Get("TopBar.InputSource.ToolTip", "输入法")
+      : TranslationCatalog.Format("TopBar.InputSource.ToolTipFormat",
+        "输入法：{0}", source.Name);
     InputSourceButton.Visibility = source is null
       ? Visibility.Collapsed : Visibility.Visible;
   }
@@ -294,7 +305,8 @@ public partial class TopBarWindow : Window
     var next = Math.Clamp(level + e.Delta / 120f * .02f, 0, 1);
     if (!volume.SetLevel(next)) return;
     if (VolumePopup.IsOpen) VolumeSlider.Value = next * 100;
-    VolumeButton.ToolTip = $"音量 {next:P0}";
+    VolumeButton.ToolTip = TranslationCatalog.Format(
+      "TopBar.Volume.ToolTipFormat", "音量 {0:P0}", next);
     e.Handled = true;
   }
 
@@ -303,13 +315,15 @@ public partial class TopBarWindow : Window
     CloseStatusPanels();
     var target = application_window_;
     var menu = new ContextMenu();
-    menu.Items.Add(Item("隐藏 " + ApplicationName.Text,
+    menu.Items.Add(Item(TranslationCatalog.Format("TopBar.Application.Hide",
+      "隐藏 {0}", ApplicationName.Text),
       () => WindowControl.Minimize(target), target != 0));
-    menu.Items.Add(Item("隐藏其他",
+    menu.Items.Add(Item(TranslationCatalog.Get("TopBar.Application.HideOthers",
+      "隐藏其他"),
       () => DesktopCommands.MinimizeOthers(target), target != 0));
     menu.Items.Add(new Separator());
-    menu.Items.Add(Item("关闭当前窗口", () => WindowControl.Close(target),
-      target != 0));
+    menu.Items.Add(Item(TranslationCatalog.Get("TopBar.Application.CloseWindow",
+      "关闭当前窗口"), () => WindowControl.Close(target), target != 0));
     ShowMenu((FrameworkElement)sender, menu);
   }
 
@@ -333,7 +347,7 @@ public partial class TopBarWindow : Window
   }
   private void OnQuickSettings(object sender, RoutedEventArgs e)
   {
-    RefreshNetworkStatus();
+    RefreshControlCenterStatus();
     ToggleStatusPanel(ControlCenterPopup);
   }
   private async void OnNotifications(object sender, RoutedEventArgs e)
