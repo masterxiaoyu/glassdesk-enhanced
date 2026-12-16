@@ -68,6 +68,7 @@ public partial class DockWindow : GlassWindow
     private bool _backdropWasActive;
     private bool _panelWasConcealed;
     private long _revealPreparationStarted;
+    private long _autoHideFrameTimestamp;
 
     /// <summary>Keep the collapsed destination present until the expanded container has returned.</summary>
     public void SetLauncherContainerState(bool expanded)
@@ -1517,7 +1518,15 @@ public partial class DockWindow : GlassWindow
     /// </remarks>
     private void OnAutoHideFrame()
     {
-        if (_performanceSleepRequested) { AdvancePerformanceSleep(); return; }
+        // Delta time for the slide easing. The timer is nominally 16 ms, but a
+        // delayed tick must not slow the slide down, so the step is derived from
+        // the actual elapsed time and clamped against long stalls.
+        var frameNow = System.Diagnostics.Stopwatch.GetTimestamp();
+        var deltaSeconds = _autoHideFrameTimestamp == 0 ? 0
+            : Math.Clamp(System.Diagnostics.Stopwatch.GetElapsedTime(_autoHideFrameTimestamp, frameNow).TotalSeconds, 0, .1);
+        _autoHideFrameTimestamp = frameNow;
+
+        if (_performanceSleepRequested) { AdvancePerformanceSleep(deltaSeconds); return; }
         if (_autoHide is null || _services is null || _restingRect.Width == 0)
         {
             return;
@@ -1565,12 +1574,7 @@ public partial class DockWindow : GlassWindow
         }
         if (Math.Abs(_slideOffsetPixels - target) > 0.5)
         {
-            _slideOffsetPixels += (target - _slideOffsetPixels) * 0.25;
-
-            if (Math.Abs(_slideOffsetPixels - target) <= 0.5)
-            {
-                _slideOffsetPixels = target;
-            }
+            _slideOffsetPixels = DockHoverScale.AdvanceSlide(_slideOffsetPixels, target, deltaSeconds);
 
             ApplySlide(_restingRect, _slideOffsetPixels);
         }

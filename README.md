@@ -3,11 +3,12 @@
 给 Windows 换一套桌面布局：常用应用放进悬浮 Dock，
 同类软件拖到一起收纳，网络、音量和电量留在顶部菜单栏。
 
-**Windows 11 x64 · 免费使用 · 当前公开预览版 1.6.0-preview.22**
+**Windows 11 x64 · 免费使用 · 当前版本 1.6.0**
 
-[下载安装版](https://github.com/masterxiaoyu/glassdesk-enhanced/releases/download/v1.6.0-preview.22/GlassDesk-1.6.0-preview.22-win-x64-Setup.exe) ·
-[下载便携版](https://github.com/masterxiaoyu/glassdesk-enhanced/releases/download/v1.6.0-preview.22/GlassDesk-1.6.0-preview.22-win-x64-portable.zip) ·
-[版本说明](https://github.com/masterxiaoyu/glassdesk-enhanced/releases/tag/v1.6.0-preview.22)
+[下载安装版](https://github.com/masterxiaoyu/glassdesk-enhanced/releases/download/v1.6.0/GlassDesk-1.6.0-win-x64-Setup.exe) ·
+[下载便携版](https://github.com/masterxiaoyu/glassdesk-enhanced/releases/download/v1.6.0/GlassDesk-1.6.0-win-x64-portable.zip) ·
+[版本说明](https://github.com/masterxiaoyu/glassdesk-enhanced/releases/tag/v1.6.0) ·
+[更新日志](CHANGELOG.md)
 
 
 
@@ -52,9 +53,9 @@ Windows 图标右键保留系统快捷菜单；右键 GlassDesk 名称或后台�
 设置、应用库和布局保存在程序目录下的 `Data` 文件夹，更新前建议备份。
 分发包不包含个人数据，不会自动迁移其他目录中的旧便携版数据。
 
-## 当前预览版的范围
+## 当前版本的范围
 
-本版仍为预发布，适合先体验，再决定是否用于日常桌面。
+本版面向日常桌面使用，适合长期开启；遇到问题欢迎反馈到 Issues。
 
 - 支持 Windows 11 x64，最低系统版本为 Build 22000。
   不同系统版本、缩放比例与显卡驱动下的表现可能不同。

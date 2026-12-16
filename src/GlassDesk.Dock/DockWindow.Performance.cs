@@ -83,14 +83,13 @@ public partial class DockWindow
         NotifyPerformanceSurfaceVisibility();
     }
 
-    private void AdvancePerformanceSleep()
+    private void AdvancePerformanceSleep(double deltaSeconds)
     {
         if (_performanceSleeping) return;
         _autoHide?.ForceHide(DateTime.UtcNow);
         var target = (double)_fullyHiddenOffsetPixels;
         if (ThemeService.Current?.AnimationsEnabled == false) _slideOffsetPixels = target;
-        else _slideOffsetPixels += (target - _slideOffsetPixels) * .25;
-        if (Math.Abs(_slideOffsetPixels - target) <= .5) _slideOffsetPixels = target;
+        else _slideOffsetPixels = DockHoverScale.AdvanceSlide(_slideOffsetPixels, target, deltaSeconds);
         ApplySlide(_restingRect, _slideOffsetPixels);
         NotifyPerformanceSurfaceVisibility();
         if (_slideOffsetPixels == target) FinishPerformanceSleep();
