@@ -3,11 +3,11 @@
 给 Windows 换一套桌面布局：常用应用放进悬浮 Dock，
 同类软件拖到一起收纳，网络、音量和电量留在顶部菜单栏。
 
-**Windows 11 x64 · 免费使用 · 当前公开预览版 1.6.0-preview.20**
+**Windows 11 x64 · 免费使用 · 当前公开预览版 1.6.0-preview.21**
 
-[下载安装版](https://github.com/masterxiaoyu/glassdesk-enhanced/releases/download/v1.6.0-preview.20/GlassDesk-1.6.0-preview.20-win-x64-Setup.exe) ·
-[下载便携版](https://github.com/masterxiaoyu/glassdesk-enhanced/releases/download/v1.6.0-preview.20/GlassDesk-1.6.0-preview.20-win-x64-portable.zip) ·
-[版本说明](https://github.com/masterxiaoyu/glassdesk-enhanced/releases/tag/v1.6.0-preview.20)
+[下载安装版](https://github.com/masterxiaoyu/glassdesk-enhanced/releases/download/v1.6.0-preview.21/GlassDesk-1.6.0-preview.21-win-x64-Setup.exe) ·
+[下载便携版](https://github.com/masterxiaoyu/glassdesk-enhanced/releases/download/v1.6.0-preview.21/GlassDesk-1.6.0-preview.21-win-x64-portable.zip) ·
+[版本说明](https://github.com/masterxiaoyu/glassdesk-enhanced/releases/tag/v1.6.0-preview.21)
 
 
 
