@@ -43,13 +43,19 @@
           <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <StackPanel Grid.Column="0" AutomationProperties.Name="设置页面">
+        <Grid Grid.Column="0" AutomationProperties.Name="设置页面">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+          </Grid.RowDefinitions>
           <TextBlock
+              Grid.Row="0"
               Margin="0,0,0,8"
               FontSize="12"
               Foreground="{Binding SecondaryForegroundBrush, RelativeSource={RelativeSource AncestorType=Window}}"
               Text="{localization:Tr Settings.CategoryLabel}" />
-          <ListBox x:Name="SettingsPageList" SelectedIndex="1" SelectionChanged="OnSettingsPageSelected"
+          <ListBox Grid.Row="1" x:Name="SettingsPageList" SelectedIndex="1" SelectionChanged="OnSettingsPageSelected"
+                   ScrollViewer.VerticalScrollBarVisibility="Auto"
                    ItemsSource="{Binding PlannedPages, RelativeSource={RelativeSource AncestorType=Window}}">
             <ListBox.ItemTemplate>
               <DataTemplate>
@@ -61,7 +67,7 @@
               </DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>
-        </StackPanel>
+        </Grid>
 
         <controls:PhoneBorder
             Grid.Column="1"

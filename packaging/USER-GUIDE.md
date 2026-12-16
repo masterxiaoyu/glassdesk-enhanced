@@ -1,4 +1,4 @@
-# GlassDesk 1.6.0-preview.21
+# GlassDesk 1.6.0-preview.22
 
 Windows 11 x64 桌面工具。软件免费，当前为预发布版本。
 
