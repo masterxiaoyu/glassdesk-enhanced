@@ -16,11 +16,14 @@ public partial class DockWindow
 
     private void InitializeEntryHover()
     {
-        LaunchpadTile.RenderTransformOrigin = ThisPcTile.RenderTransformOrigin
-            = DesktopIconsTile.RenderTransformOrigin = new Point(.5, .5);
-        LaunchpadTile.RenderTransform = _launcherHoverScale;
-        ThisPcTile.RenderTransform = _thisPcHoverScale;
-        DesktopIconsTile.RenderTransform = _desktopIconsHoverScale;
+        // 缩放挂在**按钮的 LayoutTransform** 上，而不是内层图标的 RenderTransform。
+        // LayoutTransform 参与布局：按钮的布局尺寸随放大变大，整行随之变长，
+        // 内容自适应的窗口跟着变宽，右侧邻居被推开——与应用磁贴一致。
+        // RenderTransform 不参与布局，图标会原地膨胀并溢出窗口被 ClipToBounds
+        // 切掉，这正是「左边三个放大后显示不全」的原因。
+        LauncherButton.LayoutTransform = _launcherHoverScale;
+        ThisPcButton.LayoutTransform = _thisPcHoverScale;
+        DesktopIconsButton.LayoutTransform = _desktopIconsHoverScale;
         _entryHoverLoop = new DockRenderLoop(AnimateEntryHoverFrame);
         IsVisibleChanged += (_, e) => { if (e.NewValue is false) ResetEntryHover(); };
         Closed += (_, _) => ResetEntryHover();

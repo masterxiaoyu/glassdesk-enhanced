@@ -22,6 +22,8 @@ public sealed class DockEntryHoverTests
             {
                 var button = Assert.IsType<Button>(window.FindName(buttonName));
                 var icon = Assert.IsAssignableFrom<FrameworkElement>(window.FindName(iconName));
+                // 缩放挂在按钮的 LayoutTransform 上（参与布局、撑大窗口），图标仍是按钮内容。
+                Assert.Same(icon, button.Content);
                 var strip = new DockTileStrip();
                 strip.SetMetrics(48, 8, DockSettings.FixedMagnificationPeak, 8, 0);
                 strip.SetTiles([new DockTileModel { EntryId = "app", DisplayName = "App" }]);
@@ -34,14 +36,14 @@ public sealed class DockEntryHoverTests
                 {
                     stepEntry.Invoke(window, [delta]);
                     stepApp.Invoke(strip, [center, delta]);
-                    var scale = Assert.IsType<ScaleTransform>(icon.RenderTransform);
+                    var scale = Assert.IsType<ScaleTransform>(button.LayoutTransform);
                     Assert.Equal(strip.PaintedTiles.Single().Scale, scale.ScaleX, 10);
                     Assert.Equal(scale.ScaleX, scale.ScaleY);
                 }
-                Assert.True(((ScaleTransform)icon.RenderTransform).ScaleX > 1);
+                Assert.True(((ScaleTransform)button.LayoutTransform).ScaleX > 1);
                 button.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = UIElement.MouseLeaveEvent });
                 for (var i = 0; i < 40; i++) stepEntry.Invoke(window, [.016]);
-                Assert.Equal(1, ((ScaleTransform)icon.RenderTransform).ScaleX);
+                Assert.Equal(1, ((ScaleTransform)button.LayoutTransform).ScaleX);
             }
             finally { window.Close(); }
         });
