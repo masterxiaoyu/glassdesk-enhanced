@@ -18,7 +18,7 @@ namespace GlassDesk.Dock;
 public readonly record struct PaintedTileState(string EntryId, double Scale, int ZIndex, double Left);
 
 /// <summary>
-/// Dock 的磁贴条：固定槽位布局、放大动画、拖拽排序与溢出滚动都住在这里。
+/// Dock 的磁贴条：放大（推开邻居、整条随指针伸缩）、拖拽排序与溢出滚动都住在这里。
 /// </summary>
 /// <remarks>
 /// <para>
@@ -866,48 +866,47 @@ public sealed class DockTileStrip : Border
     /// </remarks>
     public void PaintFrame(double? pointerPosition)
     {
-        DockMagnification.ComputeInto(_paintedGeometry, _iconSize, _spacing, _peak, pointerPosition);
-        ApplyHoveredPeak(_paintedGeometry, pointerPosition);
+        _ = DockMagnification.ComputeInto(
+            _paintedGeometry, _iconSize, _spacing, _peak, pointerPosition, PeakIndexFor(pointerPosition));
         PaintGeometry(_paintedGeometry);
     }
 
     private bool AnimateFrame(double? pointerPosition, double deltaSeconds)
     {
         var targets = _targetGeometry;
-        DockMagnification.ComputeInto(targets, _iconSize, _spacing, _peak, pointerPosition);
-        ApplyHoveredPeak(targets, pointerPosition);
+        _ = DockMagnification.ComputeInto(
+            targets, _iconSize, _spacing, _peak, pointerPosition, PeakIndexFor(pointerPosition));
         var geometry = _paintedGeometry;
         var allSettled = true;
 
         for (var index = 0; index < targets.Length; index++)
         {
-            var currentScale = _tiles[index].RenderTransform is ScaleTransform transform
-                ? transform.ScaleX
-                : 1.0;
+            var tile = _tiles[index];
+            var currentScale = tile.RenderTransform is ScaleTransform transform ? transform.ScaleX : 1.0;
             var targetScale = targets[index].Scale;
             var nextScale = DockHoverScale.Advance(currentScale, targetScale, deltaSeconds);
 
-            if (nextScale != targetScale)
+            // 位置同样要做缓动：「推开邻居」排布下每一帧整行的中心都在移动，
+            // 直接跳到目标值会让放大显得「啪」地一下，而不是平滑撑开。
+            var left = Canvas.GetLeft(tile);
+            var currentCenter = double.IsNaN(left) ? targets[index].Center : left + (_iconSize / 2);
+            var nextCenter = DockHoverScale.AdvanceCenter(currentCenter, targets[index].Center, deltaSeconds);
+
+            if (nextScale != targetScale || nextCenter != targets[index].Center)
             {
                 allSettled = false;
             }
 
-            geometry[index] = new TileGeometry(targets[index].Center, nextScale);
+            geometry[index] = new TileGeometry(nextCenter, nextScale);
         }
 
         PaintGeometry(geometry);
         return allSettled;
     }
 
-    private void ApplyHoveredPeak(TileGeometry[] geometry, double? pointerPosition)
-    {
-        if (pointerPosition is null || _hoveredTileIndex < 0 || _hoveredTileIndex >= geometry.Length)
-        {
-            return;
-        }
-
-        geometry[_hoveredTileIndex] = new TileGeometry(geometry[_hoveredTileIndex].Center, _peak);
-    }
+    /// <summary>指针正下方那枚磁贴的索引——它的缩放被单独钉到峰值（-1 表示没有）。</summary>
+    private int PeakIndexFor(double? pointerPosition)
+        => pointerPosition is null ? -1 : _hoveredTileIndex;
 
     private int FindHoveredTile(double contentPosition)
     {
@@ -961,7 +960,7 @@ public sealed class DockTileStrip : Border
         {
             var index = order[rank];
             var tile = _tiles[index];
-            var scale = geometry[index].Scale;
+            var (center, scale) = geometry[index];
 
             // order 的第 0 项是「最上层」，而 ZIndex 越大越靠上——所以是**取反**赋值。
             // 早先写成 Panel.SetZIndex(tile, rank) 时，递增的 rank 把最小的磁贴放到了最上层，
@@ -974,8 +973,16 @@ public sealed class DockTileStrip : Border
                 if (transform.ScaleX != scale) transform.ScaleX = scale;
                 if (transform.ScaleY != scale) transform.ScaleY = scale;
             }
+
+            // 位置也要写：推开排布下中心每帧都在动。不写就会让磁贴停在旧位置、
+            // 命中读到的 Canvas.GetLeft 也不是屏幕上的真值（视觉即所得会破掉）。
+            var left = center - (_iconSize / 2);
+            if (!double.IsNaN(left) && Canvas.GetLeft(tile) != left) Canvas.SetLeft(tile, left);
         }
 
+        // 画布宽度随本帧几何伸缩：外层窗口是内容自适应的，于是整条栏跟着指针变长/变短。
+        var length = DockMagnification.Length(geometry, _iconSize, _peak);
+        if (_canvas.Width != length) _canvas.Width = length;
     }
 
     /// <summary>

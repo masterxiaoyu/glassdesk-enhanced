@@ -25,15 +25,17 @@ public class DockTileStripHitTests
             strip.SetMetrics(Size, Spacing, Peak, 8, 0);
             strip.SetTiles(Models(3));
 
-            // 绘制一帧：指针停在第 1 枚上（动画已经跑到那里）。
+            // 绘制一帧：指针停在第 1 枚上（动画已经跑到那里，画面就停在这个几何上）。
             strip.PaintFrame(DockMagnification.SlotCenter(1, Size, Spacing, Peak));
 
-            // 点击坐标 56 是两枚磁贴的重叠区。
-            const double ClickAt = 56;
+            // 点在这一帧里第 1 枚磁贴放大后的右半部分上。
+            const double ClickAt = 120;
 
-            // 若在点击时用即时指针重算几何，会得出与画面不同的答案。
+            // 若在点击时用即时指针重算几何，推开排布会把第 1 枚整体右移，
+            // 于是这一点落到空档里——重算会得出「什么都没点中」，与画面不符。
             var fresh = DockMagnification.Compute(3, Size, Spacing, Peak, ClickAt);
             var freshHit = DockMagnification.HitTest(fresh, Size, ClickAt);
+            Assert.Equal(-1, freshHit);
 
             var painted = strip.ResolveHit(ClickAt);
 
@@ -99,8 +101,11 @@ public class DockTileStripHitTests
             var left = first.Center - (Size * first.Scale / 2);
 
             Assert.True(left >= -0.001, $"首枚磁贴左边缘 {left:F2} 为负，会被容器裁切");
+
+            // 推开排布下本帧总长比静止长度更长，末枚右缘必须落在本帧总长之内。
+            var paintedLength = DockMagnification.Length(geometry, Size, Peak);
             Assert.True(
-                geometry[2].Center + (Size * geometry[2].Scale / 2) <= strip.RequiredLength + 0.001,
+                geometry[2].Center + (Size * geometry[2].Scale / 2) <= paintedLength + 0.001,
                 "末枚磁贴右边缘超出画布总长");
         });
     }

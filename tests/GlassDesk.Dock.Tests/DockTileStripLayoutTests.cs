@@ -49,7 +49,7 @@ public class DockTileStripLayoutTests
     }
 
     [Fact]
-    public void 重叠区域的命中等于绘制层级最上方的那一枚()
+    public void 相邻磁贴不重叠_命中覆盖它的那一枚()
     {
         StaTest.Run(() =>
         {
@@ -57,17 +57,29 @@ public class DockTileStripLayoutTests
             strip.SetMetrics(Size, Spacing, Peak, 8, 0);
             strip.SetTiles(Models(3));
 
-            // 指针停在第 1 枚上：它放大后与第 0 枚重叠。
+            // 指针停在第 1 枚上：它取峰值、把右侧邻居推开。
             strip.PaintFrame(DockMagnification.SlotCenter(1, Size, Spacing, Peak));
 
             var tiles = strip.PaintedTiles;
             var geometry = strip.PaintedGeometry.ToArray();
 
+            // 推开排布下任意相邻两枚磁贴都保留 spacing，绝不重叠。
+            for (var index = 1; index < geometry.Length; index++)
+            {
+                var previousEnd = geometry[index - 1].Center + (Size * geometry[index - 1].Scale / 2);
+                var currentStart = geometry[index].Center - (Size * geometry[index].Scale / 2);
+
+                Assert.True(
+                    currentStart >= previousEnd - 0.001,
+                    $"第 {index - 1} 枚与第 {index} 枚重叠：{previousEnd:F2} > {currentStart:F2}");
+            }
+
             // 扫一遍整行：凡是命中结果非 -1 的位置，命中的必须是
             // 「覆盖该点、且绘制层级最高」的那一枚——绘制与命中不得相反。
-            var checkedOverlaps = 0;
+            var length = DockMagnification.Length(geometry, Size, Peak);
+            var sampled = 0;
 
-            for (var probe = 0.0; probe <= strip.RequiredLength; probe += 1)
+            for (var probe = 0.0; probe <= length; probe += 1)
             {
                 var hit = strip.ResolveHit(probe);
 
@@ -75,6 +87,8 @@ public class DockTileStripLayoutTests
                 {
                     continue;
                 }
+
+                sampled++;
 
                 var covering = Enumerable.Range(0, tiles.Count)
                     .Where(index =>
@@ -85,18 +99,13 @@ public class DockTileStripLayoutTests
                     })
                     .ToList();
 
-                if (covering.Count > 1)
-                {
-                    checkedOverlaps++;
-                }
-
                 // 覆盖者里绘制层级最高的那一枚。
                 var topMostCovering = covering.OrderByDescending(index => tiles[index].ZIndex).First();
 
                 Assert.Equal(topMostCovering, hit);
             }
 
-            Assert.True(checkedOverlaps > 0, "用例前提不成立：整行没有出现过重叠区域");
+            Assert.True(sampled > 0, "用例前提不成立：整行没有任何一处命中磁贴");
         });
     }
 

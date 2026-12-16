@@ -113,6 +113,39 @@
         </Setter.Value>
       </Setter>
     </Style>
+    <!--
+      控制中心里的「连接行」按钮。不能套用顶栏那个 Height=36 的按钮样式：
+      行内容（34 的图标 + 上下各 4 的留白 = 42）比 36 高，会被压扁并溢到相邻行，
+      表现为 Wi-Fi / 蓝牙「显示不全」。这里 Height 交给内容自适应。
+    -->
+    <Style x:Key="ControlRowButton" TargetType="Button">
+      <Setter Property="Foreground" Value="#F5FFFFFF" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Row" Background="{TemplateBinding Background}"
+                    CornerRadius="9" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Stretch"
+                                VerticalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Row" Property="Background" Value="#20FFFFFF" />
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Row" Property="Background" Value="#32FFFFFF" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style TargetType="Slider">
       <Setter Property="Height" Value="28" />
       <Setter Property="Template">
@@ -466,8 +499,7 @@
                     Margin="0,0,0,10">
               <StackPanel>
                 <Button x:Name="ControlWifiRow" Click="OnControlWifi"
-                        Background="Transparent" Padding="0"
-                        HorizontalContentAlignment="Stretch"
+                        Style="{StaticResource ControlRowButton}"
                         AutomationProperties.Name="{localization:Tr TopBar.ControlCenter.Wifi.AutomationName}">
                   <Grid Margin="0,4">
                     <Grid.ColumnDefinitions>
@@ -493,8 +525,7 @@
                   </Grid>
                 </Button>
                 <Button x:Name="ControlBluetoothRow" Click="OnControlBluetooth"
-                        Background="Transparent" Padding="0"
-                        HorizontalContentAlignment="Stretch"
+                        Style="{StaticResource ControlRowButton}"
                         AutomationProperties.Name="{localization:Tr TopBar.ControlCenter.Bluetooth.AutomationName}">
                   <Grid Margin="0,4">
                     <Grid.ColumnDefinitions>

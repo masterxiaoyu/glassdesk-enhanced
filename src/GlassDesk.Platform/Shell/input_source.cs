@@ -88,10 +88,23 @@ public static class InputSource
 
   /// <summary>
   /// 读取指定窗口当前的 IME 转换状态，判断 CJK 输入法是否处于母语输入模式。
-  /// 中文输入法（如微软拼音）的中英文模式共用同一个 HKL，
-  /// 只有读取 IME 转换状态的 <c>IME_CMODE_NATIVE</c> 位才能区分。
-  /// 非 CJK 布局或无法读取 IME 状态时返回 <c>true</c>（当作母语模式）。
   /// </summary>
+  /// <remarks>
+  /// <para>
+  /// 中文输入法（如微软拼音）的中英文模式共用同一个 HKL，只有读取 IME 转换状态的
+  /// <c>IME_CMODE_NATIVE</c> 位才能区分，否则标签永远显示「中」。
+  /// </para>
+  /// <para>
+  /// <b>必须走「默认 IME 窗口」这条路。</b><c>ImmGetContext</c> 的输入上下文（<c>HIMC</c>）
+  /// 按线程绑定，对前台窗口（属于别的进程/线程）恒返回 0——这正是此前中英文切换
+  /// 识别不出来、恒显示「中」的根因。改为先取该窗口的默认 IME 窗口
+  /// （<c>ImmGetDefaultIMEWnd</c>，系统级句柄，可跨进程），再用
+  /// <c>WM_IME_CONTROL/IMC_GETCONVERSIONMODE</c> 查询转换状态。
+  /// </para>
+  /// <para>
+  /// 非 CJK 布局没有中英文之分，恒按母语模式处理。
+  /// </para>
+  /// </remarks>
   private static bool IsImeNativeMode(nint window, nint handle)
   {
     // 只对 CJK 语言检查 IME 状态；其他布局没有中英文之分。
@@ -99,12 +112,22 @@ public static class InputSource
     var iso = TryCulture(languageId)?.TwoLetterISOLanguageName;
     if (iso is not ("zh" or "ja" or "ko")) return true;
 
+    var imeWindow = ImmGetDefaultIMEWnd(window);
+    if (imeWindow != 0
+      // 用带超时的 SendMessage：目标应用无响应时不会把菜单栏的定时器拖死。
+      && SendMessageTimeout(imeWindow, WmImeControl, ImeControlGetConversionMode, 0,
+        SmtoAbortIfHung, ImeQueryTimeoutMilliseconds, out var mode) != 0)
+    {
+      // IME_CMODE_NATIVE 位表示母语输入模式（中文输入法即中文输入）；
+      // 该位未设置时为英文（字母）输入模式。
+      return ((uint)mode & ImeCmodeNative) != 0;
+    }
+
+    // 拿不到默认 IME 窗口（少数宿主没有 IME）时的退化路径：只在同线程窗口上有效。
     var himc = ImmGetContext(window);
     if (himc == 0) return true;
     try
     {
-      // IME_CMODE_NATIVE 位表示母语输入模式（中文输入法即中文输入）；
-      // 该位未设置时为英文（字母）输入模式。
       if (ImmGetConversionStatus(himc, out var conversion, out _))
         return (conversion & ImeCmodeNative) != 0;
       // 部分新式 IME 不提供转换状态，退而检查 IME 是否打开：
@@ -115,6 +138,10 @@ public static class InputSource
   }
 
   private const uint ImeCmodeNative = 0x00000001;
+  private const uint WmImeControl = 0x0283;
+  private const uint ImeControlGetConversionMode = 0x0001;
+  private const uint SmtoAbortIfHung = 0x0002;
+  private const uint ImeQueryTimeoutMilliseconds = 200;
 
   private static CultureInfo? TryCulture(ushort languageId)
   {
@@ -139,6 +166,14 @@ public static class InputSource
 
   [DllImport("imm32.dll")]
   private static extern nint ImmGetContext(nint hwnd);
+
+  /// <summary>取窗口所属线程的默认 IME 窗口（系统级句柄，可跨进程查询）。</summary>
+  [DllImport("imm32.dll")]
+  private static extern nint ImmGetDefaultIMEWnd(nint hwnd);
+
+  [DllImport("user32.dll", SetLastError = true)]
+  private static extern nint SendMessageTimeout(nint hwnd, uint message, nuint wparam,
+    nint lparam, uint flags, uint timeout, out nuint result);
 
   [DllImport("imm32.dll")]
   [return: MarshalAs(UnmanagedType.Bool)]

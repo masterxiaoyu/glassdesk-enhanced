@@ -11,6 +11,22 @@ internal static class DockHoverScale
     }
 
     /// <summary>
+    /// Frame-rate independent easing for a tile's position along the Dock axis (DIP).
+    /// </summary>
+    /// <remarks>
+    /// 「推开邻居」排布下整行会随指针伸缩，磁贴中心每一帧都在移动。这里用与缩放相同的
+    /// 指数逼近（同一时间常数），所以位置与缩放同步到位；结算容差取像素量级（.5 DIP）
+    /// 而不是缩放空间的 .001，否则中心永远差最后一丁点、动画永远停不下来。
+    /// 把中心也做缓动还顺带抹平了「指针跨过两枚磁贴中点时峰值归属切换」带来的目标跳变。
+    /// </remarks>
+    internal static double AdvanceCenter(double current, double target, double deltaSeconds)
+    {
+        var next = deltaSeconds <= 0 ? current
+            : current + (target - current) * (1 - Math.Exp(-deltaSeconds / .075));
+        return Math.Abs(target - next) <= .5 ? target : next;
+    }
+
+    /// <summary>
     /// Frame-rate independent easing for the auto-hide slide (pixel space).
     /// </summary>
     /// <remarks>

@@ -3,7 +3,7 @@ using GlassDock = GlassDesk.Dock.DockMagnification;
 namespace GlassDesk.Dock.Tests;
 
 /// <summary>
-/// 放大几何的断言：固定槽位、峰值生效、命中与绘制同源（视觉即所得）。
+/// 放大几何的断言：推开邻居（整行随指针伸缩）、峰值生效、命中与绘制同源（视觉即所得）。
 /// 用默认参数 48 DIP / 8 DIP / 1.35×（D-21）做基线。
 /// </summary>
 public class DockMagnificationTests
@@ -32,12 +32,13 @@ public class DockMagnificationTests
     {
         // 缺陷复现：只把总长度算大、磁贴不向内让位时，首枚磁贴的左边缘
         // 仍是负坐标（默认峰值下 −8.4 DIP），而容器裁切，放大后就被切掉一条边。
+        // 推开排布下总长是**本帧**的（放大后比静止长度更长），用 Length 从几何读回。
         var count = 4;
 
         foreach (var pointer in new double?[] { null, 0, GlassDock.SlotCenter(0, Size, Spacing, Peak), 5_000 })
         {
             var geometry = GlassDock.Compute(count, Size, Spacing, Peak, pointer);
-            var length = GlassDock.RequiredLength(count, Size, Spacing, Peak);
+            var length = GlassDock.Length(geometry, Size, Peak);
 
             for (var index = 0; index < count; index++)
             {
@@ -124,19 +125,25 @@ public class DockMagnificationTests
     }
 
     [Fact]
-    public void 重叠区域归缩放最大的磁贴_视觉即所得()
+    public void 相邻磁贴永不重叠_指针命中它所在的那一枚()
     {
-        // 指针位于第 1 枚与第 2 枚槽位之间偏第 2 枚：
-        // 第 2 枚离指针近、放得更大，膨胀后盖过第 1 枚的右缘。
+        // 指针位于第 1 枚与第 2 枚槽位之间偏第 2 枚。
         var pointer = GlassDock.SlotCenter(2, Size, Spacing, Peak) - 6;
         var geometry = GlassDock.Compute(5, Size, Spacing, Peak, pointer);
 
-        // 断言此刻确实重叠（第 2 枚的左缘越过了第 1 枚的右缘），
-        // 否则这条用例什么都没锁住。
-        var overlapStart = geometry[2].Center - Size * geometry[2].Scale / 2;
-        var previousEnd = geometry[1].Center + Size * geometry[1].Scale / 2;
-        Assert.True(overlapStart < previousEnd, "用例前提不成立：两枚磁贴没有重叠");
+        // 推开排布的核心性质：相邻磁贴之间始终保留一个 spacing，绝不重叠——
+        // 这正是它区别于旧「固定槽位」模型（放大者压住邻居）的地方。
+        for (var index = 1; index < geometry.Length; index++)
+        {
+            var previousEnd = geometry[index - 1].Center + (Size * geometry[index - 1].Scale / 2);
+            var currentStart = geometry[index].Center - (Size * geometry[index].Scale / 2);
 
+            Assert.True(
+                currentStart >= previousEnd + Spacing - 0.001,
+                $"第 {index - 1} 枚与第 {index} 枚重叠/挤到一起：{previousEnd:F2} > {currentStart:F2}");
+        }
+
+        // 指针命中的仍是它下方那一枚（第 2 枚离得更近、放得更大）。
         Assert.Equal(2, GlassDock.HitTest(geometry, Size, pointer));
     }
 
@@ -146,6 +153,7 @@ public class DockMagnificationTests
         // 模拟动画中途：指针在两个槽位之间连续取 21 个位置。
         // 每一帧先算几何再命中——这正是运行时每帧做的事；
         // 若命中结果跳出「指针两侧最近的两枚磁贴」就说明几何与命中脱节。
+        // 推开排布下相邻磁贴之间保留 spacing，指针正好落在空档时命中为空（-1）。
         for (var step = 0; step <= 20; step++)
         {
             var pointer = GlassDock.SlotCenter(2, Size, Spacing, Peak)
@@ -154,7 +162,7 @@ public class DockMagnificationTests
             var geometry = GlassDock.Compute(5, Size, Spacing, Peak, pointer);
             var hit = GlassDock.HitTest(geometry, Size, pointer);
 
-            Assert.True(hit is 2 or 3, $"指针 {pointer:F1} 命中了第 {hit} 枚（期望 2 或 3）");
+            Assert.True(hit is 2 or 3 or -1, $"指针 {pointer:F1} 命中了第 {hit} 枚（期望 2、3 或空档 -1）");
         }
     }
 
@@ -172,19 +180,22 @@ public class DockMagnificationTests
         // 未放大总长：3 枚 = 3*48 + 2*8 = 160。
         Assert.Equal(160, GlassDock.RequiredLength(3, Size, Spacing, 1.0));
 
-        // 峰值 1.35 时两端各留 (1.35-1)*48/2 = 8.4：总长 = 160 + 16.8。
+        // 峰值 1.35 时两端各留 (1.35-1)*48/2 = 8.4：静止总长 = 160 + 16.8。
         Assert.Equal(160 + 2 * 8.4, GlassDock.RequiredLength(3, Size, Spacing, Peak), 9);
 
-        // 关键性质：某端磁贴放大时，它的外缘恰好落在画布边界上——
-// 总长不是「大致够用」，而是恰好等于该端放大后的边界。
-        // （两端不会同时放大：指针只可能在一处。）
-        var length = GlassDock.RequiredLength(3, Size, Spacing, Peak);
-
+        // 关键性质一：首枚磁贴的左缘恒等于端部预留——放大后也不会被容器切掉一条边。
+        var padding = GlassDock.EndPadding(Size, Peak);
         var atFirst = GlassDock.Compute(3, Size, Spacing, Peak, GlassDock.SlotCenter(0, Size, Spacing, Peak));
-        Assert.Equal(0, atFirst[0].Center - (Size * atFirst[0].Scale / 2), 6);
+        Assert.Equal(padding, atFirst[0].Center - (Size * atFirst[0].Scale / 2), 6);
 
+        // 关键性质二：末枚放大时整行被推开、比静止长度更长；
+        // 本帧总长恰好等于「末枚右缘 + 端部预留」，容器照此加宽即可严丝合缝。
+        var resting = GlassDock.RequiredLength(3, Size, Spacing, Peak);
         var atLast = GlassDock.Compute(3, Size, Spacing, Peak, GlassDock.SlotCenter(2, Size, Spacing, Peak));
-        Assert.Equal(length, atLast[2].Center + (Size * atLast[2].Scale / 2), 6);
+        var magnified = GlassDock.Length(atLast, Size, Peak);
+
+        Assert.True(magnified > resting, $"放大推开邻居后整行没有变长：{magnified:F2} ≤ {resting:F2}");
+        Assert.Equal(magnified, atLast[2].Center + (Size * atLast[2].Scale / 2) + padding, 6);
     }
 
     [Fact]

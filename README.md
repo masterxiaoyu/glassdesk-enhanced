@@ -3,11 +3,11 @@
 给 Windows 换一套桌面布局：常用应用放进悬浮 Dock，
 同类软件拖到一起收纳，网络、音量和电量留在顶部菜单栏。
 
-**Windows 11 x64 · 免费使用 · 当前版本 1.6.0**
+**Windows 11 x64 · 免费使用 · 当前版本 1.7.0**
 
-[下载安装版](https://github.com/masterxiaoyu/glassdesk-enhanced/releases/download/v1.6.0/GlassDesk-1.6.0-win-x64-Setup.exe) ·
-[下载便携版](https://github.com/masterxiaoyu/glassdesk-enhanced/releases/download/v1.6.0/GlassDesk-1.6.0-win-x64-portable.zip) ·
-[版本说明](https://github.com/masterxiaoyu/glassdesk-enhanced/releases/tag/v1.6.0) ·
+[下载安装版](https://github.com/masterxiaoyu/glassdesk-enhanced/releases/download/v1.7.0/GlassDesk-1.7.0-win-x64-Setup.exe) ·
+[下载便携版](https://github.com/masterxiaoyu/glassdesk-enhanced/releases/download/v1.7.0/GlassDesk-1.7.0-win-x64-portable.zip) ·
+[版本说明](https://github.com/masterxiaoyu/glassdesk-enhanced/releases/tag/v1.7.0) ·
 [更新日志](CHANGELOG.md)
 
 
@@ -16,7 +16,8 @@
 ## 常用应用，放在手边
 
 - **悬浮 Dock**：固定常用软件，查看运行中的应用；支持拖拽排序、
-  悬停放大和自动隐藏。
+  悬停放大和自动隐藏。图标放大时把左右磁贴平滑推开、整条 Dock 随指针
+  实时伸缩，接近 macOS 的栏体观感。
 - **直接拖叠收纳**：把一个应用拖到另一个应用上方，停留后松手即可收纳。
   点击展开，同类工具放在一起。
 - **启动台**：集中浏览与搜索应用，按需调整网格行列和文字亮度。

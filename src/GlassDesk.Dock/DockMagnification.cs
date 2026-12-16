@@ -10,17 +10,18 @@ public readonly record struct TileGeometry(double Center, double Scale);
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>槽位模型：固定槽位。</b>未放大时每个磁贴的中心位置固定；指针附近的磁贴
-/// 原地放大（四向膨胀），把相邻磁贴压在身下。两种候选模型曾在修订计划里对比：
-/// 动态排布（相邻磁贴被推开）不重叠、但指针移动时整行都在动，拖拽与点击的
-/// 落点随之漂移；固定槽位下未放大槽位是常量，命中区域虽有重叠，按「视觉即所得」
-/// 规则归属即可。两条路线的取舍已经确认（见阶段 4 计划修订 3）。
+/// <b>槽位模型：推开邻居。</b>指针附近的磁贴按 <see cref="Falloff"/> 放大，
+/// 同时把它<strong>右侧</strong>的磁贴整体向右推开，整行长度随放大实时增长；
+/// 没有放大时每枚磁贴仍落在固定的槽位中心（见 <see cref="SlotCenter"/>）。
+/// 指针移动时整条 Dock 随之伸缩，这是 macOS 的观感——
+/// 早先的「固定槽位」模型让放大的磁贴原地膨胀、把邻居压在身下，所以看起来生硬。
 /// </para>
 ///
 /// <para>
 /// <b>视觉即所得。</b>命中判定使用与绘制<strong>同一份</strong>几何结果
-/// （<see cref="Compute"/> 的输出同时喂绘制与 <see cref="HitTest"/>），
-/// 重叠区域归<strong>缩放最大的磁贴</strong>——它绘制在最上层，看见谁点中谁。
+/// （<see cref="Compute"/> 的输出同时喂绘制与 <see cref="HitTest"/>）。
+/// 推开排布下相邻磁贴之间始终保留 <c>spacing</c>，不会重叠；指针落在
+/// 两枚磁贴之间的空档时没有磁贴被命中（返回 -1），与未放大时一致。
 /// 动画过程中两者也保持一致：几何是「当前指针位置」的纯函数，
 /// 每一帧绘制与命中都用同一帧的计算结果。
 /// </para>
@@ -51,12 +52,23 @@ public static class DockMagnification
     {
         ArgumentOutOfRangeException.ThrowIfNegative(count);
         var geometry = new TileGeometry[count];
-        ComputeInto(geometry, iconSize, spacing, peak, pointerPosition);
+        _ = ComputeInto(geometry, iconSize, spacing, peak, pointerPosition);
         return geometry;
     }
 
-    internal static void ComputeInto(Span<TileGeometry> geometry, double iconSize, double spacing,
-        double peak, double? pointerPosition)
+    /// <summary>
+    /// <see cref="Compute"/> 的就地版本，额外返回这一帧需要的<strong>内容总长</strong>。
+    /// </summary>
+    /// <param name="peakIndex">
+    /// 强制取峰值的那一枚（指针正下方的那枚，-1 表示没有）。命中它的几何由
+    /// 缩放曲线之外单独指定，保证「指针指着谁，谁就撑到峰值」。
+    /// </param>
+    /// <remarks>
+    /// 先算缩放，再按缩放后的宽度从左往右累加中心——推开排布就是这个累加的结果。
+    /// 两遍都在传入的 <see cref="Span{T}"/> 上做，不产生新分配：帧循环里每帧都要调。
+    /// </remarks>
+    internal static double ComputeInto(Span<TileGeometry> geometry, double iconSize, double spacing,
+        double peak, double? pointerPosition, int peakIndex = -1)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(iconSize, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(spacing, 0);
@@ -64,18 +76,40 @@ public static class DockMagnification
 
         for (var index = 0; index < geometry.Length; index++)
         {
-            var center = SlotCenter(index, iconSize, spacing, peak);
             var scale = 1.0;
 
             if (pointerPosition is { } pointer)
             {
-                var distance = Math.Abs(pointer - center);
+                var distance = Math.Abs(pointer - SlotCenter(index, iconSize, spacing, peak));
                 scale = 1 + (peak - 1) * Falloff(distance, iconSize, spacing);
             }
 
-            geometry[index] = new TileGeometry(center, scale);
+            if (index == peakIndex)
+            {
+                scale = peak;
+            }
+
+            geometry[index] = new TileGeometry(0, scale);
         }
 
+        if (geometry.Length == 0)
+        {
+            return 0;
+        }
+
+        var padding = EndPadding(iconSize, peak);
+        var cursor = padding;
+
+        for (var index = 0; index < geometry.Length; index++)
+        {
+            var scale = geometry[index].Scale;
+            var scaledSize = iconSize * scale;
+            geometry[index] = new TileGeometry(cursor + (scaledSize / 2), scale);
+            cursor += scaledSize + spacing;
+        }
+
+        // 末枚之后再补一份对称预留：不放大时总长恰好等于 RequiredLength。
+        return cursor - spacing + padding;
     }
 
     internal static int CompareDrawOrder(TileGeometry[] geometry, int left, int right)
@@ -109,7 +143,7 @@ public static class DockMagnification
     /// <paramref name="geometry"/> 必须是<strong>最后一次实际绘制</strong>的那一份
     /// （<c>DockTileStrip</c> 缓存绘制帧正是为此）——拿即时指针位置重算一份新的，
     /// 会在动画中途与屏幕上的画面分叉，出现「看见 A 点中 B」。
-    /// 没有任何磁贴接住指针（落在间隙上）返回 -1。
+    /// 没有任何磁贴接住指针（落在磁贴之间的空档上）返回 -1。
     /// </remarks>
     public static int HitTest(TileGeometry[] geometry, double iconSize, double pointerPosition)
     {
@@ -134,8 +168,7 @@ public static class DockMagnification
     /// </summary>
     /// <remarks>
     /// 必须真的把磁贴<strong>向内</strong>让出这份余量，而不只是把总长度算大一点。
-    /// 只加总长时首枚磁贴的左边缘仍在负坐标上（默认峰值下实测 −8.4 DIP），
-    /// 而容器是裁切的，放大后就被切掉一条边。
+    /// 推开排布下首枚磁贴的左缘恒等于这份预留，放大后不会被容器切掉一条边。
     /// </remarks>
     public static double EndPadding(double iconSize, double peak)
     {
@@ -146,11 +179,13 @@ public static class DockMagnification
     }
 
     /// <summary>
-    /// 一行磁贴需要的总长度（沿 Dock 轴，DIP）。
+    /// 一行磁贴<strong>不放大</strong>时需要的总长度（沿 Dock 轴，DIP）。
     /// </summary>
     /// <remarks>
-    /// 等于「未放大总长 + 两端预留」，与 <see cref="Compute"/> 的坐标完全对齐：
-    /// 首枚磁贴放大后的左边缘恰好在 0，末枚的右边缘恰好等于这个长度。
+    /// 等于「未放大总长 + 两端预留」，也就是 <see cref="Compute"/> 在
+    /// <paramref name="peak"/> 生效但指针为 null 时的总长；放大后会超过这个值，
+    /// 当时的总长由 <see cref="Length"/> 从实际几何读回。
+    /// 首枚磁贴放大后的左边缘恰好在预留处，末枚的右边缘恰好等于这个长度减去预留。
     /// </remarks>
     public static double RequiredLength(int count, double iconSize, double spacing, double peak)
     {
@@ -162,6 +197,29 @@ public static class DockMagnification
         }
 
         return count * iconSize + (count - 1) * spacing + (2 * EndPadding(iconSize, peak));
+    }
+
+    /// <summary>
+    /// 给定一帧几何时，画布需要的内容总长（DIP）——放大推开邻居后比
+    /// <see cref="RequiredLength"/> 更长，窗口宽度按它变化。
+    /// </summary>
+    public static double Length(TileGeometry[] geometry, double iconSize, double peak)
+    {
+        ArgumentNullException.ThrowIfNull(geometry);
+
+        if (geometry.Length == 0)
+        {
+            return 0;
+        }
+
+        var right = 0.0;
+
+        foreach (var tile in geometry)
+        {
+            right = Math.Max(right, tile.Center + (iconSize * tile.Scale / 2));
+        }
+
+        return right + EndPadding(iconSize, peak);
     }
 
     /// <summary>
@@ -184,9 +242,10 @@ public static class DockMagnification
     /// 第 <paramref name="index"/> 枚磁贴的静止中心（<strong>画布坐标</strong>，DIP）。
     /// </summary>
     /// <remarks>
-    /// 含两端预留（<see cref="EndPadding"/>）：先把整行向内让 `端部预留`，
-    /// 首尾磁贴峰值放大后才不会越出画布。绘制与命中都以这个坐标为准，
-    /// 因此调用方不需要（也不应该）自己再加偏移。
+    /// 含两端预留（<see cref="EndPadding"/>）：先把整行向内让「端部预留」，
+    /// 首尾磁贴峰值放大后才不会越出画布。没有放大时它就是实际中心；
+    /// 放大时它仍然是<strong>缩放的基准位置</strong>——衰减曲线按它算，
+    /// 所以指针坐标到磁贴的映射不会随排布漂移。
     /// </remarks>
     public static double SlotCenter(int index, double iconSize, double spacing, double peak)
     {
@@ -200,7 +259,8 @@ public static class DockMagnification
     /// </summary>
     /// <remarks>
     /// 用余弦钟形而不是线性三角：衰减平滑，动画不会在相邻磁贴之间出现折角。
-    /// 影响半径定为一个节距——目标移动到槽位中心时，紧邻磁贴回到原尺寸，避免遮挡。
+    /// 影响半径定为一个节距——指针正对某枚磁贴时，紧邻磁贴回到原尺寸。
+    /// 节距相同的余弦钟形还构成单位分解（和恒为 1），所以整行的增量长度有上界。
     /// </remarks>
     private static double Falloff(double distance, double iconSize, double spacing)
     {
