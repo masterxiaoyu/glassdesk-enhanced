@@ -582,9 +582,10 @@ public partial class DockWindow : GlassWindow
         _tileStrip.SetMetrics(
             DockSettings.FixedIconSize * scale,
             DockSettings.FixedIconSpacing * scale,
-            DockSettings.FixedMagnificationPeak,
+            settings.MagnificationPeak,
             8 * scale,
-            contentLimit);
+            contentLimit,
+            settings.MagnificationRange);
     }
 
     private double DockScale => double.IsFinite(Settings.SizeScale)

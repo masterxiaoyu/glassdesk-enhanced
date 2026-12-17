@@ -53,7 +53,9 @@ public static class SettingsPageEditor
         static bool Range(double value, double min, double max) => double.IsFinite(value) && value >= min && value <= max;
         if ((dock.FrameLengthDip != 0 && !Range(dock.FrameLengthDip, 64, DockSettings.MaximumFrameLengthDip))
             || !Range(dock.SizeScale, DockSettings.MinimumSizeScale, DockSettings.MaximumSizeScale)
-            || !Range(dock.IconSize, 32, 96) || !Range(dock.IconSpacing, 0, 24) || !Range(dock.MagnificationPeak, 1, 2)
+            || !Range(dock.IconSize, 32, 96) || !Range(dock.IconSpacing, 0, 24)
+            || !Range(dock.MagnificationPeak, DockSettings.MinimumMagnificationPeak, DockSettings.MaximumMagnificationPeak)
+            || !Range(dock.MagnificationRange, DockSettings.MinimumMagnificationRange, DockSettings.MaximumMagnificationRange)
             || !Range(dock.OffsetX, -200, 200) || !Range(dock.OffsetY, -200, 200)
             || !Range(dock.AutoHideLeaveDelayMs, 0, 3000) || !Range(dock.EdgeHotzoneSize, 1, 64)
             || !Enum.IsDefined(dock.Placement)) return "Dock 数值超出允许范围。";

@@ -595,6 +595,10 @@
                              Opacity="0.7" HorizontalAlignment="Right"
                              VerticalAlignment="Center" />
                 </Grid>
+                <ComboBox x:Name="ControlVolumeDeviceCombo"
+                          Margin="0,0,0,8"
+                          SelectionChanged="OnControlVolumeDeviceChanged"
+                          AutomationProperties.Name="{localization:Tr TopBar.Volume.DeviceAutomationName}" />
                 <Grid>
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />

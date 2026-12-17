@@ -14,6 +14,7 @@ namespace GlassDesk.App.TopBar;
 public partial class TopBarWindow
 {
   private SystemVolume? volume_;
+  private List<AudioOutputDevice> control_devices_ = [];
   private int network_tick_;
   private bool bluetooth_querying_;
   private bool control_center_loading_;
@@ -517,6 +518,50 @@ public partial class TopBarWindow
         "TopBar.Volume.DeviceUnavailable", "音频设备已不可用");
   }
 
+  /// <summary>切换控制中心里选定的输出设备：设为系统默认输出，再接管它的音量。</summary>
+  private void OnControlVolumeDeviceChanged(object sender,
+    SelectionChangedEventArgs e)
+  {
+    if (control_center_loading_) return;
+    var selected = ControlVolumeDeviceCombo.SelectedIndex;
+    if (selected < 0 || selected >= control_devices_.Count) return;
+    var device = control_devices_[selected];
+    var switched = SystemVolume.SetDefaultOutput(device.Id);
+    control_center_loading_ = true;
+    try
+    {
+      ApplyControlVolume(device);
+      if (!switched)
+        ControlVolumeReadout.Text = TranslationCatalog.Get(
+          "TopBar.Volume.SwitchFailed", "切换默认输出设备失败");
+    }
+    finally { control_center_loading_ = false; }
+  }
+
+  /// <summary>按选定的输出设备重建音量会话，并把当前音量与静音写进控制中心控件。</summary>
+  private void ApplyControlVolume(AudioOutputDevice? device)
+  {
+    volume_?.Dispose();
+    var volume = device is null ? SystemVolume.Open() : SystemVolume.Open(device.Id);
+    float vol = 0f;
+    bool muted = false;
+    var available = volume is not null
+      && volume.TryRead(out vol, out muted);
+    if (available)
+    {
+      ControlVolumeSlider.Value = vol * 100;
+      ControlMuteCheck.IsChecked = muted;
+      ControlVolumeReadout.Text = $"{ControlVolumeSlider.Value:0}%";
+    }
+    else
+    {
+      ControlVolumeReadout.Text = TranslationCatalog.Get(
+        "TopBar.Volume.NoDevice", "没有可用的播放设备");
+    }
+    ControlVolumeSlider.IsEnabled = ControlMuteCheck.IsEnabled = available;
+    volume_ = volume;
+  }
+
   /// <summary>打开控制中心时刷新所有控件状态。</summary>
   internal void RefreshControlCenterStatus()
   {
@@ -542,25 +587,13 @@ public partial class TopBarWindow
           "TopBar.ControlCenter.BrightnessUnsupported", "显示器不支持亮度调节");
       }
 
-      // 音量：复用 SystemVolume
-      var volume = SystemVolume.Open();
-      float vol = 0f;
-      bool muted = false;
-      var available = volume is not null
-        && volume.TryRead(out vol, out muted);
-      if (available)
-      {
-        ControlVolumeSlider.Value = vol * 100;
-        ControlMuteCheck.IsChecked = muted;
-        ControlVolumeReadout.Text = $"{ControlVolumeSlider.Value:0}%";
-      }
-      else
-      {
-        ControlVolumeReadout.Text = TranslationCatalog.Get(
-          "TopBar.Volume.NoDevice", "没有可用的播放设备");
-      }
-      ControlVolumeSlider.IsEnabled = ControlMuteCheck.IsEnabled = available;
-      volume_ = volume;
+      // 音量：枚举所有播放设备，默认选中系统当前的默认输出。
+      control_devices_ = [.. SystemVolume.EnumerateOutputs()];
+      ControlVolumeDeviceCombo.ItemsSource = control_devices_.Select(d => d.Name).ToArray();
+      var selected = control_devices_.FindIndex(d => d.IsDefault);
+      ControlVolumeDeviceCombo.SelectedIndex = selected;
+      ControlVolumeDeviceCombo.IsEnabled = control_devices_.Count > 0;
+      ApplyControlVolume(selected >= 0 ? control_devices_[selected] : null);
     }
     finally { control_center_loading_ = false; }
   }

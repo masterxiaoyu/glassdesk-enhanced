@@ -135,7 +135,8 @@ public partial class DockWindow
     /// <summary>第 <paramref name="index"/> 枚（三个入口 0..2、回收站 3）的目标缩放。</summary>
     private double RowIconTargetScale(double? pointerRowX, int index)
         => pointerRowX is { } pointer
-            ? RowScaleAt(pointer, RestCenterFor(index), DockScale)
+            ? RowScaleAt(pointer, RestCenterFor(index), DockScale,
+                Settings.MagnificationPeak, Settings.MagnificationRange)
             : 1;
 
     /// <summary>
@@ -145,8 +146,10 @@ public partial class DockWindow
     /// <remarks>
     /// 独立成纯函数是为了让它与 <see cref="DockMagnification"/> 的曲线关系可被断言：
     /// 入口/回收站与磁贴必须走在<strong>同一条</strong>曲线上，整条 Dock 才连续。
+    /// 峰值与放大范围都取自同一份 Dock 设置，因此设置里一改，入口与应用磁贴同步变。
     /// </remarks>
-    internal static double RowScaleAt(double pointerRowX, double restCenter, double scale)
+    internal static double RowScaleAt(double pointerRowX, double restCenter, double scale,
+        double peak, double iconRange)
     {
         if (double.IsNaN(restCenter))
         {
@@ -155,8 +158,8 @@ public partial class DockWindow
 
         var distance = Math.Abs(pointerRowX - restCenter);
         var falloff = DockMagnification.Falloff(
-            distance, DockSettings.FixedIconSize * scale, DockSettings.FixedIconSpacing * scale);
-        return 1 + (DockSettings.FixedMagnificationPeak - 1) * falloff;
+            distance, DockSettings.FixedIconSize * scale, DockSettings.FixedIconSpacing * scale, iconRange);
+        return 1 + (peak - 1) * falloff;
     }
 
     /// <summary>取第 <paramref name="index"/> 枚图标的静止中心；取不到时为 <c>NaN</c>。</summary>

@@ -61,6 +61,9 @@ internal sealed class GlassBackgroundLayer : IDisposable
     internal CaptureTiming? LastCaptureTiming { get; private set; }
     public static TimeSpan LiveFrameInterval => TimeSpan.FromMilliseconds(16);
     public static TimeSpan TransitionFrameInterval => LiveFrameInterval;
+    // A still desktop reuses the committed material; the pointer or the captured
+    // scene returns the surface to the live interval on the very next change.
+    public static TimeSpan IdleFrameInterval => TimeSpan.FromMilliseconds(100);
     private readonly SharedBackdropFeed _compatible = new();
     private readonly SharedBackdropFeed _wallpaperFeed = new((region, _, trace) =>
         new IsolatedDesktopSceneCapture(region, GlassBackdropSource.Wallpaper, trace));

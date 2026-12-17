@@ -233,6 +233,19 @@
                           SmallChange="0.05" LargeChange="0.1" IsMoveToPointEnabled="True"
                           AutomationProperties.Name="{localization:Tr Settings.Dock.Scale}" ValueChanged="OnDockControlChanged" />
                   <TextBlock x:Name="DockScaleReadout" Margin="0,2,0,6" FontSize="11" AutomationProperties.Name="Dock 缩放比例当前值" />
+                  <TextBlock Style="{StaticResource FieldLabel}" Text="{localization:Tr Settings.Dock.MagnificationPeak}" />
+                  <Slider x:Name="DockMagnificationPeakSlider" Minimum="1" Maximum="2"
+                          SmallChange="0.05" LargeChange="0.1" IsMoveToPointEnabled="True"
+                          AutomationProperties.Name="{localization:Tr Settings.Dock.MagnificationPeak}"
+                          ValueChanged="OnDockControlChanged" />
+                  <TextBlock x:Name="DockMagnificationPeakReadout" Margin="0,2,0,6" FontSize="11"
+                             AutomationProperties.Name="Dock 放大倍数当前值" />
+                  <TextBlock Style="{StaticResource FieldLabel}" Text="{localization:Tr Settings.Dock.MagnificationRange}" />
+                  <Slider x:Name="DockMagnificationRangeSlider" Minimum="1" Maximum="6" TickFrequency="1"
+                          IsSnapToTickEnabled="True" AutomationProperties.Name="{localization:Tr Settings.Dock.MagnificationRange}"
+                          ValueChanged="OnDockControlChanged" />
+                  <TextBlock x:Name="DockMagnificationRangeReadout" Margin="0,2,0,6" FontSize="11"
+                             AutomationProperties.Name="Dock 放大范围当前值" />
                   <TextBlock Style="{StaticResource FieldLabel}" Text="{localization:Tr Settings.Dock.FrameLength}" />
                   <Slider x:Name="DockFrameLengthSlider" Minimum="180" Maximum="180" TickFrequency="8"
                           AutomationProperties.Name="{localization:Tr Settings.Dock.FrameLength}"

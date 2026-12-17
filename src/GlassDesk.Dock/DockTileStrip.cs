@@ -4,6 +4,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using GlassDesk.Core.Localization;
+using GlassDesk.Core.Models.Settings;
 using GlassDesk.Platform;
 using GlassDesk.Platform.Displays;
 using GlassDesk.UI.Theming;
@@ -75,7 +76,8 @@ public sealed class DockTileStrip : Border
 
     private double _iconSize = 48;
     private double _spacing = 8;
-    private double _peak = 1.15;
+    private double _peak = DockSettings.DefaultMagnificationPeak;
+    private double _iconRange = DockSettings.DefaultMagnificationRange;
     private double _verticalPadding = 8;
 
     /// <summary>可用宽度上限，DIP。0 表示不限（由外层决定）。</summary>
@@ -252,11 +254,14 @@ public sealed class DockTileStrip : Border
     }
 
     /// <summary>应用尺寸设置并重排。滚动封顶也在这里生效。</summary>
-    public void SetMetrics(double iconSize, double spacing, double peak, double verticalPadding, double maxContentWidth)
+    /// <param name="iconRange">放大沿轴向联动的图标枚数（「放大范围」）。</param>
+    public void SetMetrics(double iconSize, double spacing, double peak, double verticalPadding,
+        double maxContentWidth, double iconRange = 1)
     {
         _iconSize = Math.Max(1, iconSize);
         _spacing = Math.Max(0, spacing);
         _peak = Math.Max(1, peak);
+        _iconRange = Math.Max(1, iconRange);
         _verticalPadding = Math.Max(0, verticalPadding);
         _maxContentWidth = Math.Max(0, maxContentWidth);
 
@@ -867,7 +872,7 @@ public sealed class DockTileStrip : Border
     public void PaintFrame(double? pointerPosition)
     {
         _ = DockMagnification.ComputeInto(
-            _paintedGeometry, _iconSize, _spacing, _peak, pointerPosition, PeakIndexFor(pointerPosition));
+            _paintedGeometry, _iconSize, _spacing, _peak, pointerPosition, PeakIndexFor(pointerPosition), _iconRange);
         PaintGeometry(_paintedGeometry);
     }
 
@@ -875,7 +880,7 @@ public sealed class DockTileStrip : Border
     {
         var targets = _targetGeometry;
         _ = DockMagnification.ComputeInto(
-            targets, _iconSize, _spacing, _peak, pointerPosition, PeakIndexFor(pointerPosition));
+            targets, _iconSize, _spacing, _peak, pointerPosition, PeakIndexFor(pointerPosition), _iconRange);
         var geometry = _paintedGeometry;
         var allSettled = true;
 

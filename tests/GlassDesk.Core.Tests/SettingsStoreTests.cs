@@ -56,7 +56,7 @@ public sealed class SettingsStoreTests : IDisposable
 
         Assert.Equal(48, store.Current.Dock.IconSize);
         Assert.Equal(8, store.Current.Dock.IconSpacing);
-        Assert.Equal(1.35, store.Current.Dock.MagnificationPeak);
+        Assert.Equal(1.5, store.Current.Dock.MagnificationPeak);
         Assert.Equal(300, store.Current.Dock.AutoHideLeaveDelayMs);
 
         Assert.Equal(5, store.Current.Launcher.Rows);

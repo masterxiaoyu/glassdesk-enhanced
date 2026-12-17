@@ -7,7 +7,11 @@ using GlassDesk.UI;
 internal sealed class SharedBackdropFeed : IDisposable
 {
     private const int CaptureCadenceMilliseconds=16;
-    private readonly TimeSpan _idleBufferRetention=TimeSpan.FromSeconds(30);
+    // The worker keeps the display cadence while the scene changes and rests on the
+    // idle cadence once it stops; one changed capture returns it to full rate.
+    private const int IdleCaptureCadenceMilliseconds=100;
+    private const int UnchangedCapturesBeforeIdle=4;
+    private readonly TimeSpan _idleBufferRetention=TimeSpan.FromSeconds(5);
     private readonly object _gate=new();
     private LatestBackdropState? _state;
     private Thread? _thread;
@@ -120,8 +124,9 @@ internal sealed class SharedBackdropFeed : IDisposable
     }
     internal void Suspend(bool deep=false)
     {
-        // Warm hide keeps the native session for thirty seconds, then the owner fully
-        // retires it. Game sleep bypasses retention and cancels immediately.
+        // Warm hide keeps the native session for a few seconds, then the owner fully
+        // retires it and its capture process. Game sleep bypasses retention and cancels
+        // immediately.
         // Resume advances the generation, rejecting hidden or in-flight results.
         lock(_gate)
         {
@@ -137,6 +142,8 @@ internal sealed class SharedBackdropFeed : IDisposable
     {
         IDesktopSceneCapture? capture=null;PixelBounds bounds=default;long sequence=0,idleSince=0,firstFrameDeadline=0;
         var signalGeneration=BackdropRecovery.Generation;
+        var unchangedCaptures=0;var cadence=CaptureCadenceMilliseconds;
+        var contentRevision=0L;var hasContentRevision=false;
         nint previousDpi=0;
         try
         {
@@ -148,6 +155,8 @@ internal sealed class SharedBackdropFeed : IDisposable
             var signals=new[] {stop.WaitHandle,state.Changed};
             while(!stop.IsCancellationRequested)
             {
+                cadence=unchangedCaptures>=UnchangedCapturesBeforeIdle?IdleCaptureCadenceMilliseconds:CaptureCadenceMilliseconds;
+                var changed=false;
                 if (signalGeneration != BackdropRecovery.Generation)
                 {
                     signalGeneration = BackdropRecovery.Generation;
@@ -193,6 +202,8 @@ internal sealed class SharedBackdropFeed : IDisposable
                         DiagnosticCarrierOnScreen,TraceObserved);
                     Volatile.Write(ref _activeCaptureOwner,1);
                     firstFrameDeadline=Stopwatch.GetTimestamp()+Stopwatch.Frequency*6;
+                    // A fresh session always starts live; its first frames decide the rate.
+                    unchangedCaptures=0;
                 }
                 var updateStart=Stopwatch.GetTimestamp();
                 Interlocked.Increment(ref _sceneUpdates);
@@ -208,12 +219,12 @@ internal sealed class SharedBackdropFeed : IDisposable
                 {
                     TraceObserved?.Invoke(new("Publish","ReadersBusy",Stopwatch.GetTimestamp()));
                     Interlocked.Increment(ref _skippedForReaders);
-                    wait.Wait(CaptureCadenceMilliseconds,stop);continue;
+                    wait.Wait(cadence,stop);continue;
                 }
                 var acquiredRequest=request;
                 var crop=new PixelBounds(request.Region.Left-bounds.Left,request.Region.Top-bounds.Top,
                     request.Region.Right-bounds.Left,request.Region.Bottom-bounds.Top);
-                var budget=TimeSpan.FromMilliseconds(Math.Max(0,CaptureCadenceMilliseconds-Stopwatch.GetElapsedTime(start).TotalMilliseconds));
+                var budget=TimeSpan.FromMilliseconds(Math.Max(0,cadence-Stopwatch.GetElapsedTime(start).TotalMilliseconds));
                 var sampledInHelper=capture.SupportsSampling && CaptureObserved is null;
                 var frame=sampledInHelper
                     ? capture.TryReadSampled(crop,request.Width,request.Height,lease.Pixels,budget,stop,request.SourceNotBeforeTicks)
@@ -257,14 +268,26 @@ internal sealed class SharedBackdropFeed : IDisposable
                             TraceObserved?.Invoke(new("SourceClock",stop.IsCancellationRequested ? "Cancelled" : "Reached",
                                 Stopwatch.GetTimestamp(),frame.SourceQpcTicks));
                         }
-                        if(!stop.IsCancellationRequested &&
-                            state.Publish(BackdropFrame.FromLease(request,++sequence,start,Stopwatch.GetTimestamp(),lease.Acquire(),
-                                frame.SourceQpcTicks==0 ? null : frame.SourceQpcTicks, frame.IsStatic, frame.Source)))
-                            Interlocked.Increment(ref _publishedFrames);
+                        if(!stop.IsCancellationRequested)
+                        {
+                            var published=BackdropFrame.FromLease(request,++sequence,start,Stopwatch.GetTimestamp(),lease.Acquire(),
+                                frame.SourceQpcTicks==0 ? null : frame.SourceQpcTicks, frame.IsStatic, frame.Source);
+                            if(state.Publish(published))
+                            {
+                                Interlocked.Increment(ref _publishedFrames);
+                                // An unchanged capture keeps the previous revision; only a real
+                                // scene change returns the worker to the display cadence.
+                                if(!hasContentRevision || published.ContentRevision!=contentRevision)
+                                { contentRevision=published.ContentRevision;hasContentRevision=true;changed=true; }
+                            }
+                        }
                     }
                 }
+                if(!changed) unchangedCaptures++;
                 Program.Pump(TimeSpan.FromMilliseconds(1));
-                var remaining=CaptureCadenceMilliseconds-Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                // Re-read the cadence so a changed capture resumes at full rate immediately.
+                cadence=unchangedCaptures>=UnchangedCapturesBeforeIdle?IdleCaptureCadenceMilliseconds:CaptureCadenceMilliseconds;
+                var remaining=cadence-Stopwatch.GetElapsedTime(start).TotalMilliseconds;
                 if(remaining>0) wait.Wait(remaining,stop);
             }
         }

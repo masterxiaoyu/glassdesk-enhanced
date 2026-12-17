@@ -262,7 +262,7 @@ internal static class BatchCCases
             var dock = Read()["dock"]!;
             Require(Math.Abs(dock["iconSize"]!.GetValue<double>() - 48) < 0.001, "Dock icon size is not fixed at 48 DIP");
             Require(Math.Abs(dock["iconSpacing"]!.GetValue<double>() - 8) < 0.001, "Dock spacing is not fixed at 8 DIP");
-            Require(Math.Abs(dock["magnificationPeak"]!.GetValue<double>() - 1.35) < 0.001, "Dock magnification is not fixed at 1.35x");
+            Require(Math.Abs(dock["magnificationPeak"]!.GetValue<double>() - 1.5) < 0.001, "Dock magnification is not the default 1.5x");
             Require(Math.Abs(Read()["appearance"]!["dockCornerRadius"]!.GetValue<double>() - 40) < 0.001,
                 "Dock corners are not fixed to the rounded glass style");
         }

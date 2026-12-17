@@ -45,8 +45,8 @@ public sealed class DockEntryHoverTests
                 foreach (var distance in new[] { 0.0, 6, 20, 34, iconSize + spacing })
                 {
                     // 期望值直接取自磁贴用的那条余弦钟形曲线（DockMagnification.Falloff）。
-                    var expected = 1 + (DockSettings.FixedMagnificationPeak - 1)
-                        * DockMagnification.Falloff(distance, iconSize, spacing);
+                    var expected = 1 + (DockSettings.DefaultMagnificationPeak - 1)
+                        * DockMagnification.Falloff(distance, iconSize, spacing, DockSettings.DefaultMagnificationRange);
 
                     for (var frame = 0; frame < 90; frame++) step.Invoke(window, [restCenter + distance, .016]);
 
@@ -99,7 +99,7 @@ public sealed class DockEntryHoverTests
 
                     for (var frame = 0; frame < 90; frame++) step.Invoke(window, [centers[index], .016]);
 
-                    Assert.Equal(DockSettings.FixedMagnificationPeak, transforms[index].ScaleX, 3);
+                    Assert.Equal(DockSettings.DefaultMagnificationPeak, transforms[index].ScaleX, 3);
                     for (var other = 0; other < transforms.Length; other++)
                         if (other != index)
                             Assert.True(transforms[other].ScaleX < transforms[index].ScaleX,

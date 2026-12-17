@@ -13,7 +13,15 @@ public sealed class DockSettings
 {
     public const double FixedIconSize = 48;
     public const double FixedIconSpacing = 8;
-    public const double FixedMagnificationPeak = 1.15;
+
+    /// <summary>光标处放大峰值与联动范围的出厂默认值（对齐 BitDock：峰值 1.2–1.5×、左右各 3 枚联动）。</summary>
+    public const double DefaultMagnificationPeak = 1.5;
+    public const double DefaultMagnificationRange = 3;
+    public const double MinimumMagnificationPeak = 1;
+    public const double MaximumMagnificationPeak = 2;
+    public const double MinimumMagnificationRange = 1;
+    public const double MaximumMagnificationRange = 6;
+
     public const double MinimumFrameLengthDip = 180;
     public const double MaximumFrameLengthDip = 10000;
     public const double MinimumSizeScale = 2d / 3;
@@ -56,7 +64,13 @@ public sealed class DockSettings
     public double IconSpacing { get; set; } = FixedIconSpacing;
 
     /// <summary>光标处的放大峰值，以 <see cref="IconSize"/> 为基准的倍数。</summary>
-    public double MagnificationPeak { get; set; } = 1.35;
+    public double MagnificationPeak { get; set; } = DefaultMagnificationPeak;
+
+    /// <summary>
+    /// 放大沿 Dock 轴向两侧联动的图标枚数（BitDock 的「放大范围」）。
+    /// 1 表示只有紧邻的一枚跟随；越大，指针周围整排的起伏越舒展。
+    /// </summary>
+    public double MagnificationRange { get; set; } = DefaultMagnificationRange;
 
     public DockPlacement Placement { get; set; } = DockPlacement.BottomCenter;
 

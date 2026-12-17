@@ -163,7 +163,7 @@ report.AppendLine();
 
         Check(checks, "默认图标尺寸 48 DIP（D-21）", dock.IconSize == 48, $"{dock.IconSize}");
         Check(checks, "默认图标间距 8 DIP（D-21）", dock.IconSpacing == 8, $"{dock.IconSpacing}");
-        Check(checks, "默认放大峰值 1.35×（D-21）", Math.Abs(dock.MagnificationPeak - 1.35) < 0.0001, $"{dock.MagnificationPeak}");
+        Check(checks, "默认放大峰值 1.5×（D-21）", Math.Abs(dock.MagnificationPeak - DockSettings.DefaultMagnificationPeak) < 0.0001, $"{dock.MagnificationPeak}");
         Check(checks, "液态玻璃 Dock 圆角 40 DIP", appearance.DockCornerRadius == 40, $"{appearance.DockCornerRadius}");
         Check(checks, "默认离开延迟约 300 ms（D-19）",
             dock.AutoHideLeaveDelayMs is >= 250 and <= 350, $"{dock.AutoHideLeaveDelayMs} ms");

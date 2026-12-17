@@ -7,7 +7,7 @@ namespace GlassDesk.Dock.Tests;
 public sealed class IdleCaptureBufferTests
 {
     [Fact]
-    public void OrdinaryHideStaysWarmPastFiveSecondsWithoutCaptureWorkButGameSleepRetiresImmediately()
+    public void OrdinaryHideStaysWarmUntilRetentionExpiresWithoutCaptureWorkButGameSleepRetiresImmediately()
     {
         IdleCapture? capture = null;
         using var feed = new SharedBackdropFeed((bounds, _, _) => capture = new IdleCapture(bounds));
@@ -15,7 +15,8 @@ public sealed class IdleCaptureBufferTests
         feed.Suspend();
         Thread.Sleep(100);
         var reads = capture!.Reads;
-        Thread.Sleep(6000);
+        // The shortened retention still covers a brief hide without any capture work.
+        Thread.Sleep(3000);
         Assert.False(capture.Disposed);
         Assert.Equal(reads, capture.Reads);
         feed.SetPerformanceSleeping(true);

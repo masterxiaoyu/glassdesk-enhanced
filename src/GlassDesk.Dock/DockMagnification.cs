@@ -43,16 +43,20 @@ public static class DockMagnification
     /// <param name="spacing">图标间距，DIP。</param>
     /// <param name="peak">放大峰值倍数（D-17）。1 表示不放大。</param>
     /// <param name="pointerPosition">指针沿 Dock 轴的位置（画布坐标，DIP）；指针不在栏上时传 null。</param>
+    /// <param name="iconRange">
+    /// 衰减沿轴向覆盖的图标枚数（D-22「放大范围」）。1 = 只影响紧邻的一枚。
+    /// </param>
     public static TileGeometry[] Compute(
         int count,
         double iconSize,
         double spacing,
         double peak,
-        double? pointerPosition)
+        double? pointerPosition,
+        double iconRange = 1)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(count);
         var geometry = new TileGeometry[count];
-        _ = ComputeInto(geometry, iconSize, spacing, peak, pointerPosition);
+        _ = ComputeInto(geometry, iconSize, spacing, peak, pointerPosition, -1, iconRange);
         return geometry;
     }
 
@@ -68,11 +72,12 @@ public static class DockMagnification
     /// 两遍都在传入的 <see cref="Span{T}"/> 上做，不产生新分配：帧循环里每帧都要调。
     /// </remarks>
     internal static double ComputeInto(Span<TileGeometry> geometry, double iconSize, double spacing,
-        double peak, double? pointerPosition, int peakIndex = -1)
+        double peak, double? pointerPosition, int peakIndex = -1, double iconRange = 1)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(iconSize, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(spacing, 0);
         ArgumentOutOfRangeException.ThrowIfLessThan(peak, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(iconRange, 1);
 
         for (var index = 0; index < geometry.Length; index++)
         {
@@ -81,7 +86,7 @@ public static class DockMagnification
             if (pointerPosition is { } pointer)
             {
                 var distance = Math.Abs(pointer - SlotCenter(index, iconSize, spacing, peak));
-                scale = 1 + (peak - 1) * Falloff(distance, iconSize, spacing);
+                scale = 1 + (peak - 1) * Falloff(distance, iconSize, spacing, iconRange);
             }
 
             if (index == peakIndex)
@@ -255,13 +260,14 @@ public static class DockMagnification
     }
 
     /// <summary>
-    /// 缩放衰减曲线：距离 0 处取 1（全额放大），一个节距外平滑衰减到 0。
+    /// 缩放衰减曲线：距离 0 处取 1（全额放大），<paramref name="iconRange"/> 个节距外平滑衰减到 0。
     /// </summary>
     /// <remarks>
     /// <para>
     /// 用余弦钟形而不是线性三角：衰减平滑，动画不会在相邻磁贴之间出现折角。
-    /// 影响半径定为一个节距——指针正对某枚磁贴时，紧邻磁贴回到原尺寸。
-    /// 节距相同的余弦钟形还构成单位分解（和恒为 1），所以整行的增量长度有上界。
+    /// 影响半径是「节距 × 放大范围」——范围为 1 时指针正对某枚磁贴、紧邻那枚回到原尺寸；
+    /// 范围 3（BitDock 默认）时左右各三枚渐次跟上，整排起伏更舒展。
+    /// 节距相同的余弦钟形在范围为 1 时构成单位分解（和恒为 1），所以整行的增量长度有上界。
     /// </para>
     /// <para>
     /// 公开给内置入口（启动台/此电脑/桌面图标）复用：它们不是磁贴条里的磁贴，
@@ -269,10 +275,10 @@ public static class DockMagnification
     /// 而不是「进到哪枚，哪枚整枚跳到最大」。
     /// </para>
     /// </remarks>
-    public static double Falloff(double distance, double iconSize, double spacing)
+    public static double Falloff(double distance, double iconSize, double spacing, double iconRange = 1)
     {
         var pitch = iconSize + spacing;
-        var radius = pitch;
+        var radius = pitch * Math.Max(1, iconRange);
 
         if (distance >= radius)
         {

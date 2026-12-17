@@ -532,6 +532,7 @@ public sealed partial class LiquidGlassSurface : FrameworkElement, IDisposable
             finishingParameters.TintLuminanceInfluence, brdfParameters, dispersionParameters, material, dark, transitionBackdrop, backgroundClarity, launchpadOptics);
         // A cold native session may have no first frame yet. Keep the last completed
         // texture, masked by current geometry, until a fresh source replaces it.
+        var committedSequence = _lastCaptureSequence;
         if (source is null) { _lastSource = null; }
         else if ((transitionBackdrop ? _transitionBackdrop is null : _frame is null)
             || _frameKey != key
@@ -622,8 +623,15 @@ public sealed partial class LiquidGlassSurface : FrameworkElement, IDisposable
         }
         UpdateTransitionLayer();
         RefreshOpticalRefreshRate();
+        // An unchanged desktop no longer needs a fresh refraction per display frame.
+        // Reuse the committed material at the idle cadence until the pointer, an
+        // animation or the captured scene changes, then snap back to the live interval.
+        var settled = Math.Abs(_light - target) < .02 && Math.Abs(_hover - (hovering ? 1 : 0)) < .02;
+        var idle = !hovering && settled && source is not null && _lastCaptureSequence == committedSequence
+            && kind is GlassBackdropSource.LiveDesktop or GlassBackdropSource.CompatibleScene;
         SetTimerInterval(_transitionProgress < 1
             ? GlassBackgroundLayer.TransitionFrameInterval
+            : idle ? GlassBackgroundLayer.IdleFrameInterval
             : source is null || kind is GlassBackdropSource.LiveDesktop or GlassBackdropSource.CompatibleScene || hovering
                 ? GlassBackgroundLayer.LiveFrameInterval : TimeSpan.FromMilliseconds(160));
         InvalidateVisual();

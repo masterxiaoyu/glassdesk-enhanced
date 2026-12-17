@@ -109,7 +109,6 @@ public class DockSettingsWindowTests
                 var data = new GlassDeskDataStore(new AppPaths(root));
                 data.LoadAll();
                 data.Settings.Current.Dock.IconSize = 123.4;
-                data.Settings.Current.Dock.MagnificationPeak = 1.333;
                 data.Settings.Save();
                 var host = DockSettingsHost.Initialize(Dispatcher.CurrentDispatcher);
                 host.Update(data.Settings.Current.Dock);
@@ -125,7 +124,7 @@ public class DockSettingsWindowTests
                 reloaded.Load();
                 Assert.Equal(DockSettings.FixedIconSize, reloaded.Current.Dock.IconSize);
                 Assert.Equal(DockSettings.FixedIconSpacing, reloaded.Current.Dock.IconSpacing);
-                Assert.Equal(DockSettings.FixedMagnificationPeak, reloaded.Current.Dock.MagnificationPeak);
+                Assert.Equal(DockSettings.DefaultMagnificationPeak, reloaded.Current.Dock.MagnificationPeak);
                 Assert.Equal(DockSettings.FixedIconSize, host.Settings.IconSize);
             }
             finally
@@ -166,10 +165,10 @@ public class DockSettingsWindowTests
 
                 Assert.Equal(DockSettings.FixedIconSize, data.Settings.Current.Dock.IconSize);
                 Assert.Equal(DockSettings.FixedIconSpacing, data.Settings.Current.Dock.IconSpacing);
-                Assert.Equal(DockSettings.FixedMagnificationPeak, data.Settings.Current.Dock.MagnificationPeak);
+                Assert.Equal(DockSettings.DefaultMagnificationPeak, data.Settings.Current.Dock.MagnificationPeak);
                 Assert.Equal(DockSettings.FixedIconSize, host.Settings.IconSize);
                 Assert.Equal(DockPlacement.TopCenter, host.Settings.Placement);
-                Assert.Equal(DockSettings.FixedMagnificationPeak, host.Settings.MagnificationPeak);
+                Assert.Equal(DockSettings.DefaultMagnificationPeak, host.Settings.MagnificationPeak);
                 Assert.Equal(25, host.Settings.OffsetX);
                 Assert.False(host.Settings.AutoHide);
                 Assert.Equal(40, data.Settings.Current.Appearance.DockCornerRadius);
@@ -179,7 +178,7 @@ public class DockSettingsWindowTests
                 Assert.Equal(DockSettings.FixedIconSize, reloaded.Current.Dock.IconSize);
                 Assert.Equal(DockSettings.FixedIconSpacing, reloaded.Current.Dock.IconSpacing);
                 Assert.Equal(DockPlacement.TopCenter, reloaded.Current.Dock.Placement);
-                Assert.Equal(DockSettings.FixedMagnificationPeak, reloaded.Current.Dock.MagnificationPeak);
+                Assert.Equal(DockSettings.DefaultMagnificationPeak, reloaded.Current.Dock.MagnificationPeak);
                 Assert.Equal(40, reloaded.Current.Appearance.DockCornerRadius);
             }
             finally
