@@ -258,11 +258,18 @@ public static class DockMagnification
     /// 缩放衰减曲线：距离 0 处取 1（全额放大），一个节距外平滑衰减到 0。
     /// </summary>
     /// <remarks>
+    /// <para>
     /// 用余弦钟形而不是线性三角：衰减平滑，动画不会在相邻磁贴之间出现折角。
     /// 影响半径定为一个节距——指针正对某枚磁贴时，紧邻磁贴回到原尺寸。
     /// 节距相同的余弦钟形还构成单位分解（和恒为 1），所以整行的增量长度有上界。
+    /// </para>
+    /// <para>
+    /// 公开给内置入口（启动台/此电脑/桌面图标）复用：它们不是磁贴条里的磁贴，
+    /// 但必须与磁贴走向<strong>同一条</strong>曲线，整条 Dock 才是一屏连续放大
+    /// 而不是「进到哪枚，哪枚整枚跳到最大」。
+    /// </para>
     /// </remarks>
-    private static double Falloff(double distance, double iconSize, double spacing)
+    public static double Falloff(double distance, double iconSize, double spacing)
     {
         var pitch = iconSize + spacing;
         var radius = pitch;

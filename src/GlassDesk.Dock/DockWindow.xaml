@@ -51,7 +51,7 @@
         </Grid.RenderTransform>
         <StackPanel x:Name="DockContentLayer" Orientation="Vertical" Margin="10,8">
 
-      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+      <StackPanel x:Name="DockRow" Orientation="Horizontal" VerticalAlignment="Center">
         <Button x:Name="LauncherButton" Width="48" Height="64" Margin="0,0,8,0" Padding="0"
                 Style="{StaticResource DockEntryButton}"
                 Background="Transparent" BorderThickness="0"

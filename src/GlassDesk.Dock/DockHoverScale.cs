@@ -3,10 +3,21 @@ namespace GlassDesk.Dock;
 /// <summary>Identical scale response for application tiles and the fixed Dock entries.</summary>
 internal static class DockHoverScale
 {
+    /// <summary>
+    /// 缩放与沿轴位置共用的时间常数（秒）。
+    /// </summary>
+    /// <remarks>
+    /// 两者必须一致：放大时整行同时在伸缩，缩放先到、位置后到（或反过来）都会看出
+    /// 「图标长好了整条栏还在挪」。取值偏大是有意的：指数逼近在起点速度最高，
+    /// 时间常数太小就像一步到位（实测观感是「生硬、发飘」），
+    /// 这里让它走得更从容一些，动作才显得大气。
+    /// </remarks>
+    private const double TimeConstant = .1;
+
     internal static double Advance(double current, double target, double deltaSeconds)
     {
         var next = deltaSeconds <= 0 ? current
-            : current + (target - current) * (1 - Math.Exp(-deltaSeconds / .075));
+            : current + (target - current) * (1 - Math.Exp(-deltaSeconds / TimeConstant));
         return Math.Abs(target - next) <= .001 ? target : next;
     }
 
@@ -22,7 +33,7 @@ internal static class DockHoverScale
     internal static double AdvanceCenter(double current, double target, double deltaSeconds)
     {
         var next = deltaSeconds <= 0 ? current
-            : current + (target - current) * (1 - Math.Exp(-deltaSeconds / .075));
+            : current + (target - current) * (1 - Math.Exp(-deltaSeconds / TimeConstant));
         return Math.Abs(target - next) <= .5 ? target : next;
     }
 

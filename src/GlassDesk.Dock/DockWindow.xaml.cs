@@ -69,6 +69,8 @@ public partial class DockWindow : GlassWindow
     private bool _panelWasConcealed;
     private long _revealPreparationStarted;
     private long _autoHideFrameTimestamp;
+    /// <summary>摆放中的重入守卫：<c>SetWindowPos</c> 会同步回调，禁止嵌套重排。</summary>
+    private bool _placingOnDisplay;
 
     /// <summary>Keep the collapsed destination present until the expanded container has returned.</summary>
     public void SetLauncherContainerState(bool expanded)
@@ -563,6 +565,8 @@ public partial class DockWindow : GlassWindow
             button.Height = 64 * scale;
             button.Margin = new Thickness(0, 0, 8 * scale, 0);
         }
+        // 尺寸变了，缩放的基准点（按钮中心）与实测静止中心都要跟着重算。
+        UpdateRowScaleCenters();
         LaunchpadTile.Width = LaunchpadTile.Height = ThisPcTile.Width = ThisPcTile.Height
             = DesktopIconsTile.Width = DesktopIconsTile.Height = 48 * scale;
         LaunchpadTile.CornerRadius = new CornerRadius(13 * scale);
@@ -1368,8 +1372,29 @@ public partial class DockWindow : GlassWindow
         if (show && !_performanceSleepRequested) Show();
     }
 
-    public void PositionOnDisplay()
+    public void PositionOnDisplay() => PlaceOnDisplay(resizeWindow: true);
+
+    /// <summary>
+    /// 内容尺寸变化后的重新落位：只移动，不改窗口尺寸。
+    /// </summary>
+    /// <remarks>
+    /// 图标放大时内容每帧都在变，<see cref="OnRenderSizeChanged"/> 每帧都会到这里。
+    /// 因此这里绝不能按像素尺寸再摆一次（见 <see cref="DisplayService.RepositionWindow"/>）：
+    /// 那会在布局途中同步触发 <c>WM_SIZE</c>，界面框架重排、再次回到摆放函数，
+    /// 外加把已排队的输入消息在布局中间派发掉——实测表现为整条栏高频抖动。
+    /// 尺寸交给 <c>SizeToContent</c>，这里只按新尺寸把窗口重新居中。
+    /// </remarks>
+    private void RecenterAfterContentResize() => PlaceOnDisplay(resizeWindow: false);
+
+    private void PlaceOnDisplay(bool resizeWindow)
     {
+        // SetWindowPos 会同步回调到窗口过程，可能再次触发尺寸变化并重入这里。
+        // 外层这一次已经带着正确的尺寸在摆了，重入那次直接让开，下一帧自然会补上。
+        if (_placingOnDisplay)
+        {
+            return;
+        }
+
         var handle = Handle;
 
         if (handle == 0)
@@ -1396,26 +1421,39 @@ public partial class DockWindow : GlassWindow
         var widthPixels = Math.Max(1, display.ToPixels(widthDips));
         var heightPixels = Math.Max(1, display.ToPixels(heightDips));
 
-        _restingRect = DockPlacementCalculator.Calculate(
-            display.WorkArea,
-            Settings.Placement,
-            Settings.OffsetX,
-            Settings.OffsetY + (Settings.Placement == DockPlacement.TopCenter
-                ? 12 : -12) * DockScale,
-            widthPixels,
-            heightPixels,
-            display.Dpi);
+        _placingOnDisplay = true;
+        try
+        {
+            _restingRect = DockPlacementCalculator.Calculate(
+                display.WorkArea,
+                Settings.Placement,
+                Settings.OffsetX,
+                Settings.OffsetY + (Settings.Placement == DockPlacement.TopCenter
+                    ? 12 : -12) * DockScale,
+                widthPixels,
+                heightPixels,
+                display.Dpi);
 
-        if (PrimaryDisplaySession is { IsAvailable: true } session)
-            _restingRect = session.ClampWindowToWorkArea(_restingRect);
+            if (PrimaryDisplaySession is { IsAvailable: true } session)
+                _restingRect = session.ClampWindowToWorkArea(_restingRect);
 
-        _fullyHiddenOffsetPixels = SlideOutDistancePixels(_restingRect, display.Bounds, Settings.Placement);
+            _fullyHiddenOffsetPixels = SlideOutDistancePixels(_restingRect, display.Bounds, Settings.Placement);
 
-        ApplySlide(_restingRect, _slideOffsetPixels);
+            ApplySlide(_restingRect, _slideOffsetPixels, resizeWindow);
+        }
+        finally
+        {
+            _placingOnDisplay = false;
+        }
     }
 
     /// <summary>保持 HWND 在主屏工作区内，只在窗口剪裁范围内滑动内容与共享面板几何。</summary>
-    private void ApplySlide(PixelRect restingRect, double slideOffsetPixels)
+    /// <param name="resizeWindow">
+    /// 是否连窗口尺寸一起设定。<c>SizeToContent</c> 的内容尺寸变化走 <c>false</c>：
+    /// 尺寸归界面框架，这里只把窗口重新居中，避免在布局途中重排（见
+    /// <see cref="DisplayService.RepositionWindow"/>）。
+    /// </param>
+    private void ApplySlide(PixelRect restingRect, double slideOffsetPixels, bool resizeWindow = true)
     {
         var slidePixels = (int)Math.Round(slideOffsetPixels * SlideOutDirection(), MidpointRounding.AwayFromZero);
         var concealed = restingRect.Height > 0 && Math.Abs(slidePixels) >= restingRect.Height;
@@ -1431,8 +1469,17 @@ public partial class DockWindow : GlassWindow
         {
             if (!session.IsAvailable) return;
             var fixedWindow = session.ClampWindowToWorkArea(restingRect);
-            if (DisplayService.GetWindowPixelBounds(Handle) != fixedWindow)
-                _ = DisplayService.MoveWindowToPixelRect(Handle, fixedWindow);
+            if (resizeWindow)
+            {
+                if (DisplayService.GetWindowPixelBounds(Handle) != fixedWindow)
+                    _ = DisplayService.MoveWindowToPixelRect(Handle, fixedWindow);
+            }
+            else if (DisplayService.GetWindowPixelBounds(Handle) is { } current
+                && (current.X != fixedWindow.X || current.Y != fixedWindow.Y))
+            {
+                // 只移动：尺寸已经由 SizeToContent 按内容设定，再设一次就会在布局途中重排。
+                _ = DisplayService.RepositionWindow(Handle, fixedWindow.X, fixedWindow.Y);
+            }
             var scale = Math.Max(.01, session.Display.ScaleFactor);
             var visualOffsetDip = slidePixels / scale;
             DockSlideTransform.Y = visualOffsetDip;
@@ -1725,6 +1772,7 @@ public partial class DockWindow : GlassWindow
         base.OnRenderSizeChanged(sizeInfo);
 
         // 窗口尺寸（内容）变化后按设置重新落位；SizeToContent 的首次布局也会走到这里。
-        PositionOnDisplay();
+        // 图标放大时内容每帧都在变，所以这里只移动、不设尺寸。
+        RecenterAfterContentResize();
     }
 }

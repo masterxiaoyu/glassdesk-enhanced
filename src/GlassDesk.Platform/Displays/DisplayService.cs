@@ -248,6 +248,31 @@ public static partial class DisplayService
         return TrySetPositionOnce(window, rect);
     }
 
+    /// <summary>
+    /// 只把窗口搬到新的左上角，**不碰尺寸**。
+    /// </summary>
+    /// <remarks>
+    /// 内容是自适应尺寸（<c>SizeToContent</c>）的窗口，尺寸由界面框架按内容算，
+    /// 摆放只需要重新居中。这时必须走这条只移动的路径：一旦连尺寸一起设定，
+    /// 就会在<b>布局过程中</b>同步触发 <c>WM_SIZE</c>，界面框架当场重排、
+    /// 再回到摆放函数——放大动画每一帧都经过这里，重入的代价就是整条栏在抖。
+    /// 也不需要 <see cref="MoveWindowToPixelRect"/> 的两步与消息泵：同一显示器内
+    /// 移动不会产生 DPI 变更，不存在「框架拿过期尺寸改回来」这回事。
+    /// </remarks>
+    public static bool RepositionWindow(nint window, int x, int y)
+    {
+        if (window == 0)
+        {
+            return false;
+        }
+
+        const uint SwpNoSize = 0x0001;
+        const uint SwpNoZOrder = 0x0004;
+        const uint SwpNoActivate = 0x0010;
+
+        return Dpi32.SetWindowPos(window, 0, x, y, 0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
+    }
+
     private static bool TrySetPositionOnce(nint window, PixelRect rect)
     {
         // 不改 Z 序、不激活：定位不该顺带把窗口提到最前或抢走焦点。
