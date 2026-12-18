@@ -244,10 +244,6 @@ public partial class SettingsWindow : GlassWindow
                 DockSettings.MinimumMagnificationPeak, DockSettings.MaximumMagnificationPeak);
             DockMagnificationPeakReadout.Text = TranslationCatalog.Format("Settings.Dock.MagnificationPeak.Readout",
                 "放大 {0}×", DockMagnificationPeakSlider.Value.ToString("0.00", CultureInfo.CurrentCulture));
-            DockMagnificationRangeSlider.Value = Coerce(dock.MagnificationRange,
-                DockSettings.MinimumMagnificationRange, DockSettings.MaximumMagnificationRange);
-            DockMagnificationRangeReadout.Text = TranslationCatalog.Format("Settings.Dock.MagnificationRange.Readout",
-                "左右各 {0} 枚", DockMagnificationRangeSlider.Value.ToString("0", CultureInfo.CurrentCulture));
             DockPlacementCombo.SelectedIndex = (int)dock.Placement;
             var display = PrimaryDisplaySession is { IsAvailable: true } session
                 ? session.Display
@@ -276,7 +272,6 @@ public partial class SettingsWindow : GlassWindow
                 : TranslationCatalog.Get("Settings.Dock.FitContentWidth", "自适应内容宽度");
             _dockValuesOutOfRange = !Enum.IsDefined(dock.Placement)
                 || !Within(dock.MagnificationPeak, DockSettings.MinimumMagnificationPeak, DockSettings.MaximumMagnificationPeak)
-                || !Within(dock.MagnificationRange, DockSettings.MinimumMagnificationRange, DockSettings.MaximumMagnificationRange)
                 || !Within(dock.OffsetX, -200, 200) || !Within(dock.OffsetY, -200, 200)
                 || !frameLengthValid;
             DockOffsetXSlider.Value = Coerce(dock.OffsetX, -200, 200);
@@ -430,7 +425,6 @@ public partial class SettingsWindow : GlassWindow
             IconSize = DockSettings.FixedIconSize,
             IconSpacing = DockSettings.FixedIconSpacing,
             MagnificationPeak = DockMagnificationPeakSlider.Value,
-            MagnificationRange = DockMagnificationRangeSlider.Value,
             FrameLengthDip = ReferenceEquals(sender, DockFrameLengthSlider)
                 ? DockFrameLengthSlider.Value
                 : previousDock.FrameLengthDip,

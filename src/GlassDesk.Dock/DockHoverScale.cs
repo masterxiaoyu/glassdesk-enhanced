@@ -1,41 +1,19 @@
 namespace GlassDesk.Dock;
 
-/// <summary>Identical scale response for application tiles and the fixed Dock entries.</summary>
+/// <summary>Dock 放大动画的缓动常数：整行「撑开—收回」与自动隐藏滑出共用。</summary>
 internal static class DockHoverScale
 {
     /// <summary>
-    /// 缩放与沿轴位置共用的时间常数（秒）。
+    /// 磁贴缩放与沿轴位置共用的弹簧角频率（rad/s）。
     /// </summary>
     /// <remarks>
-    /// 两者必须一致：放大时整行同时在伸缩，缩放先到、位置后到（或反过来）都会看出
-    /// 「图标长好了整条栏还在挪」。取值偏大是有意的：指数逼近在起点速度最高，
-    /// 时间常数太小就像一步到位（实测观感是「生硬、发飘」），
-    /// 这里让它走得更从容一些，动作才显得大气。
+    /// 用<strong>临界阻尼弹簧</strong>而不是指数逼近：指数逼近在第一帧就以最高速度起步，
+    /// 读起来是「啪」地一下弹开——就是「生硬」。弹簧从静止起步、平滑加速再减速，
+    /// 整条栏像被手推开一样从容撑开。
+    /// 缩放与位置共用同一频率：位置的位移是整行缩放变化的线性叠加，函数形状相同，
+    /// 因此两者严格同步到位，不会出现「图标长好了整条栏还在挪」。
     /// </remarks>
-    private const double TimeConstant = .1;
-
-    internal static double Advance(double current, double target, double deltaSeconds)
-    {
-        var next = deltaSeconds <= 0 ? current
-            : current + (target - current) * (1 - Math.Exp(-deltaSeconds / TimeConstant));
-        return Math.Abs(target - next) <= .001 ? target : next;
-    }
-
-    /// <summary>
-    /// Frame-rate independent easing for a tile's position along the Dock axis (DIP).
-    /// </summary>
-    /// <remarks>
-    /// 「推开邻居」排布下整行会随指针伸缩，磁贴中心每一帧都在移动。这里用与缩放相同的
-    /// 指数逼近（同一时间常数），所以位置与缩放同步到位；结算容差取像素量级（.5 DIP）
-    /// 而不是缩放空间的 .001，否则中心永远差最后一丁点、动画永远停不下来。
-    /// 把中心也做缓动还顺带抹平了「指针跨过两枚磁贴中点时峰值归属切换」带来的目标跳变。
-    /// </remarks>
-    internal static double AdvanceCenter(double current, double target, double deltaSeconds)
-    {
-        var next = deltaSeconds <= 0 ? current
-            : current + (target - current) * (1 - Math.Exp(-deltaSeconds / TimeConstant));
-        return Math.Abs(target - next) <= .5 ? target : next;
-    }
+    internal const double Frequency = 16;
 
     /// <summary>
     /// Frame-rate independent easing for the auto-hide slide (pixel space).
@@ -43,14 +21,67 @@ internal static class DockHoverScale
     /// <remarks>
     /// The slide used to advance by a fixed fraction per timer tick, so a late tick
     /// (loaded machine, coarse timer) made the dock travel slower than intended on the
-    /// same hardware. This is the same exponential approach as the hover scale, with a
-    /// slightly longer time constant so the panel reads as a deliberate slide rather
-    /// than a pop, and a pixel-scale settle tolerance instead of the scale-space one.
+    /// same hardware. This is an exponential approach with a pixel-scale settle
+    /// tolerance, so the panel reads as a deliberate slide rather than a pop.
     /// </remarks>
     internal static double AdvanceSlide(double current, double target, double deltaSeconds)
     {
         var next = deltaSeconds <= 0 ? current
             : current + (target - current) * (1 - Math.Exp(-deltaSeconds / .09));
         return Math.Abs(target - next) <= .5 ? target : next;
+    }
+}
+
+/// <summary>
+/// 临界阻尼弹簧：从静止起步，单调逼近目标，不过冲。
+/// </summary>
+/// <remarks>
+/// 用二阶弹簧的解析解逐帧推进（而不是「每帧移动剩余距离的固定比例」），
+/// 因此与帧率无关，且起步速度为零——这正是消除「生硬」的关键。
+/// 位移与速度都衰减到位后吸附到目标值，调用方据此判定动画结束、停掉帧循环。
+/// </remarks>
+internal struct DockSpring
+{
+    private double _value;
+    private double _velocity;
+    private bool _active;
+
+    /// <summary>
+    /// 推进一步。首次调用用 <paramref name="current"/> 作为起点（速度为零），
+    /// 之后状态由弹簧自身保持，<paramref name="current"/> 不再参与。
+    /// </summary>
+    public double Advance(double current, double target, double deltaSeconds, double frequency, double settleTolerance)
+    {
+        if (!_active)
+        {
+            _value = current;
+            _velocity = 0;
+            _active = true;
+        }
+
+        if (deltaSeconds > 0)
+        {
+            var displacement = _value - target;
+            var decay = Math.Exp(-frequency * deltaSeconds);
+            var impulse = _velocity + frequency * displacement;
+            _value = target + decay * (displacement + impulse * deltaSeconds);
+            _velocity = decay * (_velocity - frequency * impulse * deltaSeconds);
+        }
+
+        if (Math.Abs(target - _value) <= settleTolerance && Math.Abs(_velocity) <= settleTolerance * frequency * 2)
+        {
+            _value = target;
+            _velocity = 0;
+        }
+
+        return _value;
+    }
+
+    /// <summary>丢弃状态，下一次 <see cref="Advance"/> 重新从传入的当前值起步。</summary>
+    public void Reset()
+    {
+        _value = 0;
+        _velocity = 0;
+        _active = false;
     }
 }

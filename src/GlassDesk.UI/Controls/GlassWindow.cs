@@ -181,8 +181,12 @@ public abstract class GlassWindow : Window
     internal bool UsesSquirclePanelGeometry => UsesSquirclePanelGeometryCore;
 
     /// <summary>Tracks the animated panel shape in the independent, input-transparent shadow.</summary>
-    protected void SetTransitionShadowShape(Rect? panelBounds, double radius, double strength = 1) =>
-        _shadow?.SetTransitionShape(panelBounds, radius, strength);
+    /// <param name="transient">
+    /// 这一帧属于「内容尺寸正在逐帧变化」的动画（Dock 悬停放大）。此时投影用低阶轮廓重画，
+    /// 停帧后再补一帧全质量；否则每帧都要重建一百多层超椭圆几何。
+    /// </param>
+    protected void SetTransitionShadowShape(Rect? panelBounds, double radius, double strength = 1, bool transient = false) =>
+        _shadow?.SetTransitionShape(panelBounds, radius, strength, transient);
 
     private Geometry? _sharedPanelClip;
     protected void SetSharedPanelClip(Rect bounds, double radius)

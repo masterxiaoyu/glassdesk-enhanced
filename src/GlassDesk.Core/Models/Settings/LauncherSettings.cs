@@ -10,8 +10,8 @@ public sealed class LauncherSettings
     public int Columns { get; set; } = 7;
 
     /// <summary>
-    /// 窗口模式下占工作区的比例。计划书要求大约
-    /// 三分之二，居中。
+    /// 面板高度占工作区的比例（默认约三分之二），居中摆放。
+    /// 宽度已改为按内容收窄（列数 × 单格宽 + 内容区留白），不再受该比例影响。
     /// </summary>
     public double WindowWorkAreaRatio { get; set; } = 0.66;
 

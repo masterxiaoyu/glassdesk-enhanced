@@ -80,20 +80,20 @@
     </Style>
     <Style x:Key="PanelAction" TargetType="Button"
            BasedOn="{StaticResource {x:Type Button}}">
-      <Setter Property="Height" Value="32" />
+      <Setter Property="Height" Value="34" />
       <Setter Property="Margin" Value="0,2" />
       <Setter Property="HorizontalContentAlignment" Value="Left" />
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="Row" CornerRadius="7"
+            <Border x:Name="Row" CornerRadius="8"
                     Background="{TemplateBinding Background}" Padding="10,0">
               <ContentPresenter VerticalAlignment="Center" />
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
                 <Setter TargetName="Row" Property="Background"
-                        Value="#1CFFFFFF" />
+                        Value="#22FFFFFF" />
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -101,15 +101,24 @@
       </Setter>
     </Style>
     <Style x:Key="StatusPanel" TargetType="Border">
-      <Setter Property="Background" Value="#F0262629" />
-      <Setter Property="BorderBrush" Value="#25FFFFFF" />
-      <Setter Property="BorderThickness" Value="0.7" />
-      <Setter Property="CornerRadius" Value="14" />
+      <!-- 上亮下暗的薄玻璃，而不是一整块实心深灰；描边略提亮，浮起时边界更清楚。 -->
+      <Setter Property="Background">
+        <Setter.Value>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#F42A2C35" Offset="0" />
+            <GradientStop Color="#F021232B" Offset="0.6" />
+            <GradientStop Color="#EE1B1D24" Offset="1" />
+          </LinearGradientBrush>
+        </Setter.Value>
+      </Setter>
+      <Setter Property="BorderBrush" Value="#3CFFFFFF" />
+      <Setter Property="BorderThickness" Value="0.8" />
+      <Setter Property="CornerRadius" Value="16" />
       <Setter Property="Padding" Value="16" />
       <Setter Property="Margin" Value="12,8,12,20" />
       <Setter Property="Effect">
         <Setter.Value>
-          <DropShadowEffect BlurRadius="24" ShadowDepth="6" Opacity="0.28" />
+          <DropShadowEffect BlurRadius="28" ShadowDepth="7" Opacity="0.32" />
         </Setter.Value>
       </Setter>
     </Style>
@@ -198,7 +207,7 @@
             <Grid Height="28">
               <ContentPresenter VerticalAlignment="Center" />
               <Border x:Name="Switch" Width="29" Height="17"
-                      HorizontalAlignment="Right" Background="#4AFFFFFF"
+                      HorizontalAlignment="Right" Background="#3CFFFFFF"
                       CornerRadius="9" Padding="2">
                 <Ellipse x:Name="Dot" Width="13" Height="13" Fill="White"
                          HorizontalAlignment="Left" />
@@ -207,7 +216,7 @@
             <ControlTemplate.Triggers>
               <Trigger Property="IsChecked" Value="True">
                 <Setter TargetName="Switch" Property="Background"
-                        Value="#568AF3" />
+                        Value="#0A84FF" />
                 <Setter TargetName="Dot" Property="HorizontalAlignment"
                         Value="Right" />
               </Trigger>
@@ -236,9 +245,20 @@
       </Setter>
     </Style>
   </Window.Resources>
-  <Border x:Name="Surface" Background="#B8242426"
+  <!--
+    菜单栏底色：顶亮底暗的薄玻璃，底沿一道细描边做收口；
+    比整块平的中灰更贴合前面板/弹层的观感。
+  -->
+  <Border x:Name="Surface"
           MouseLeftButtonDown="OnBarMouseDown"
-          BorderBrush="#10FFFFFF" BorderThickness="0,0,0,0.5">
+          BorderBrush="#2AFFFFFF" BorderThickness="0,0,0,0.8">
+    <Border.Background>
+      <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#C82E3039" Offset="0" />
+        <GradientStop Color="#BC25272F" Offset="0.6" />
+        <GradientStop Color="#B81E2027" Offset="1" />
+      </LinearGradientBrush>
+    </Border.Background>
     <Grid Margin="10,0">
       <Grid.ColumnDefinitions>
         <ColumnDefinition Width="Auto" />
@@ -495,7 +515,7 @@
             <TextBlock Text="{localization:Tr TopBar.ControlCenter.Heading}" FontSize="14"
                        FontWeight="SemiBold" Margin="0,0,0,14" />
             <!-- 连接卡片：Wi-Fi + 蓝牙 -->
-            <Border Background="#1AFFFFFF" CornerRadius="14" Padding="14,10"
+            <Border Background="#24FFFFFF" CornerRadius="16" Padding="14,10"
                     Margin="0,0,0,10">
               <StackPanel>
                 <Button x:Name="ControlWifiRow" Click="OnControlWifi"
@@ -553,7 +573,7 @@
               </StackPanel>
             </Border>
             <!-- 显示器卡片：亮度 -->
-            <Border Background="#1AFFFFFF" CornerRadius="14" Padding="14,12"
+            <Border Background="#24FFFFFF" CornerRadius="16" Padding="14,12"
                     Margin="0,0,0,10">
               <StackPanel>
                 <Grid Margin="0,0,0,8">
@@ -585,7 +605,7 @@
               </StackPanel>
             </Border>
             <!-- 声音卡片：音量 + 静音 -->
-            <Border Background="#1AFFFFFF" CornerRadius="14" Padding="14,12"
+            <Border Background="#24FFFFFF" CornerRadius="16" Padding="14,12"
                     Margin="0,0,0,10">
               <StackPanel>
                 <Grid Margin="0,0,0,8">

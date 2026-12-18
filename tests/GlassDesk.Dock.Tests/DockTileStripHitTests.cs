@@ -28,20 +28,19 @@ public class DockTileStripHitTests
             // 绘制一帧：指针停在第 1 枚上（动画已经跑到那里，画面就停在这个几何上）。
             strip.PaintFrame(DockMagnification.SlotCenter(1, Size, Spacing, Peak));
 
-            // 点在这一帧里第 1 枚磁贴放大后的右半部分上。
+            // 点在这一帧里第 1 枚磁贴放大后的右半边边缘上。
             const double ClickAt = 120;
 
-            // 若在点击时用即时指针重算几何，推开排布会把第 1 枚整体右移，
-            // 于是这一点落到空档里——重算会得出「什么都没点中」，与画面不符。
+            // 若在点击时用即时指针重算几何，指针 120 离第 2 枚更近，
+            // 于是会判成第 2 枚——与画面（停在第 1 枚放大后的状态）不符。
             var fresh = DockMagnification.Compute(3, Size, Spacing, Peak, ClickAt);
             var freshHit = DockMagnification.HitTest(fresh, Size, ClickAt);
-            Assert.Equal(-1, freshHit);
+            Assert.Equal(2, freshHit);
 
             var painted = strip.ResolveHit(ClickAt);
+            Assert.Equal(1, painted);
 
-            Assert.True(
-                freshHit != painted,
-                $"用例前提不成立：重算与绘制帧给出了同一个答案（都是 {painted}）");
+            Assert.NotEqual(freshHit, painted);
 
             var expected = DockMagnification.HitTest(strip.PaintedGeometry.ToArray(), Size, ClickAt);
             Assert.Equal(expected, painted);
@@ -102,8 +101,8 @@ public class DockTileStripHitTests
 
             Assert.True(left >= -0.001, $"首枚磁贴左边缘 {left:F2} 为负，会被容器裁切");
 
-            // 推开排布下本帧总长比静止长度更长，末枚右缘必须落在本帧总长之内。
-            var paintedLength = DockMagnification.Length(geometry, Size, Peak);
+            // 总长恒定（放大在原槽位发生，不推开邻居），末枚右缘必须落在画布之内。
+            var paintedLength = DockMagnification.RequiredLength(3, Size, Spacing, Peak);
             Assert.True(
                 geometry[2].Center + (Size * geometry[2].Scale / 2) <= paintedLength + 0.001,
                 "末枚磁贴右边缘超出画布总长");

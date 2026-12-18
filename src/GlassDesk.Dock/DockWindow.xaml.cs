@@ -65,6 +65,19 @@ public partial class DockWindow : GlassWindow
     private bool _edgeRevealedDuringSuppression;
     private bool _launcherContainerActive;
     private Rect? _slidePanelBoundsDip;
+
+    /// <summary>
+    /// 可见玻璃条的窗口内几何（窗口底部那条薄带），DIP。
+    /// </summary>
+    /// <remarks>
+    /// 命中与窗口裁剪仍按整窗（那样放大后向上冒出的图标才点得到、才不会被裁），
+    /// 只有折射取边与滑出投影按这条薄带算——玻璃实际就画在这里。
+    /// </remarks>
+    private Rect? _glassStripBoundsDip;
+
+    /// <summary>可见玻璃条的厚度，DIP。图标放大全部向上生长，所以它不随悬停变化。</summary>
+    private double _glassStripHeightDip = DockSettings.FixedIconSize + (StripVerticalPaddingDip * 2);
+
     private bool _backdropWasActive;
     private bool _panelWasConcealed;
     private long _revealPreparationStarted;
@@ -104,7 +117,7 @@ public partial class DockWindow : GlassWindow
 
     protected override bool TryGetPanelGeometryEdgeCore(Rect bounds, double radius, Point point,
         out double depth, out Vector inwardNormal) =>
-        SquircleGlassGeometry.TryGetEdge(_slidePanelBoundsDip ?? bounds, radius, point, out depth, out inwardNormal);
+        SquircleGlassGeometry.TryGetEdge(_glassStripBoundsDip ?? bounds, radius, point, out depth, out inwardNormal);
 
     protected override bool UsesSquirclePanelGeometryCore => true;
 
@@ -456,12 +469,16 @@ public partial class DockWindow : GlassWindow
     /// <summary>Raise the non-activating Dock above Launcher while it is a drag target.</summary>
     public void RaiseAboveLauncherDuringDrag() => _ = WindowStyles.BringToTopWithoutActivation(Handle);
 
-    /// <summary>Dock 使用栏自身的圆角半径，而不是启动台的。</summary>
-    protected override double ResolveCornerRadius(AppearanceSettings appearance)
-    {
-        // macOS 式悬浮栏使用圆角矩形，不再把整条栏画成胶囊。
-        return 24 * DockScale;
-    }
+    /// <summary>
+    /// Dock 使用栏自身的圆角半径，而不是启动台或主题面板那一套。
+    /// </summary>
+    /// <remarks>
+    /// 面板就是那条薄玻璃带，所以圆角与它的高度等比（<see cref="StripCornerRadiusRatio"/>）：
+    /// 主题里的 <c>DockCornerRadius</c> 下限是 40，照搬会把这 54 高的薄带压成两端全圆的胶囊。
+    /// 这里的取值必须与 <see cref="ApplyStripMetrics"/> 的赋值一致，否则主题一刷新两者就会打架。
+    /// </remarks>
+    protected override double ResolveCornerRadius(AppearanceSettings appearance) =>
+        _glassStripHeightDip * StripCornerRadiusRatio;
 
     // ---- 磁贴 ----
 
@@ -538,6 +555,18 @@ public partial class DockWindow : GlassWindow
     }
 
     /// <summary>
+    /// 可见玻璃条上下缘留给图标的厚度，DIP（再乘 <see cref="DockScale"/>）。
+    /// </summary>
+    /// <remarks>
+    /// 图标在竖直方向一律<strong>贴边</strong>：放大只朝屏幕内部生长，因此这条薄带的厚度
+    /// 与放大无关、恒定不变，多出来的高度全部化作悬浮在玻璃之外的一截图标。
+    /// </remarks>
+    private const double StripVerticalPaddingDip = 3;
+
+    /// <summary>面板圆角与薄玻璃条高度的比值。取 0.28 ≈ macOS 程序坞「圆角 / 栏高」的比例。</summary>
+    private const double StripCornerRadiusRatio = 0.28;
+
+    /// <summary>
     /// 把尺寸与滚动封顶交给磁贴条。
     /// </summary>
     /// <remarks>
@@ -549,8 +578,16 @@ public partial class DockWindow : GlassWindow
         var settings = Settings;
         var display = CurrentPrimaryDisplay;
         var scale = DockScale;
+        // 悬停只放大指针下那一枚（原地膨胀），图标会略微越过按钮行两端；
+        // 内边距按峰值预留，放大后不会被窗口裁掉一条边。
+        var hoverOverhang = DockSettings.FixedIconSize * Math.Max(0, settings.MagnificationPeak - 1) / 2 * scale;
+        var iconSize = DockSettings.FixedIconSize * scale;
+        var verticalPadding = StripVerticalPaddingDip * scale;
         TrashTile.Width = TrashTile.Height = 43 * scale;
-        DockContentLayer.Margin = new Thickness(10 * scale, 8 * scale, 10 * scale, 8 * scale);
+        // 上下不再留边：窗口高度就是磁贴条按峰值预留的厚度，玻璃只画在下面那条薄带上。
+        DockContentLayer.Margin = new Thickness(
+            (10 * scale) + hoverOverhang, 0,
+            (10 * scale) + hoverOverhang, 0);
         if ((LauncherButton.Visibility == Visibility.Visible) != settings.ShowLauncherEntry
             || (ThisPcButton.Visibility == Visibility.Visible) != settings.ShowThisPcEntry
             || (DesktopIconsButton.Visibility == Visibility.Visible) != settings.ShowDesktopIconsEntry)
@@ -558,19 +595,28 @@ public partial class DockWindow : GlassWindow
         LauncherButton.Visibility = settings.ShowLauncherEntry ? Visibility.Visible : Visibility.Collapsed;
         ThisPcButton.Visibility = settings.ShowThisPcEntry ? Visibility.Visible : Visibility.Collapsed;
         DesktopIconsButton.Visibility = settings.ShowDesktopIconsEntry ? Visibility.Visible : Visibility.Collapsed;
+        var anchor = StripAtTop ? VerticalAlignment.Top : VerticalAlignment.Bottom;
         foreach (var button in new[] { LauncherButton, ThisPcButton,
             DesktopIconsButton, TrashButton })
         {
-            button.Width = 48 * scale;
-            button.Height = 64 * scale;
+            button.Width = iconSize;
+            // 高度 = 图标 + 上下各一条薄边，内容居中 → 图标靠屏幕外缘的那条边恰好落在这条薄带上，
+            // 与磁贴条里贴边排列的磁贴对齐；竖向放大因此也只朝屏幕内部长。
+            button.Height = iconSize + (verticalPadding * 2);
+            button.VerticalAlignment = anchor;
             button.Margin = new Thickness(0, 0, 8 * scale, 0);
         }
-        // 尺寸变了，缩放的基准点（按钮中心）与实测静止中心都要跟着重算。
+        // 尺寸变了，缩放的基准点（图标贴边那一侧）与实测静止中心都要跟着重算。
         UpdateRowScaleCenters();
         LaunchpadTile.Width = LaunchpadTile.Height = ThisPcTile.Width = ThisPcTile.Height
             = DesktopIconsTile.Width = DesktopIconsTile.Height = 48 * scale;
         LaunchpadTile.CornerRadius = new CornerRadius(13 * scale);
-        PanelCornerRadius = new CornerRadius(24 * scale);
+        // 分隔线也贴同一侧，并让它的中点落在图标中点（它自身高度不随 DockScale 变，所以要补掉差值）。
+        var separatorInset = verticalPadding + (Math.Max(0, iconSize - RowSeparator.Height) / 2);
+        RowSeparator.VerticalAlignment = anchor;
+        RowSeparator.Margin = StripAtTop
+            ? new Thickness(8 * scale, separatorInset, 5 * scale, 0)
+            : new Thickness(8 * scale, 0, 5 * scale, separatorInset);
 
         var contentLimit = display is null
             ? 0.0
@@ -579,17 +625,29 @@ public partial class DockWindow : GlassWindow
         if (settings.FrameLengthDip > 0)
             contentLimit = Math.Max(1, ResolveEffectiveFrameLengthDip(settings.FrameLengthDip, display) - (22 + BuiltinEntryWidthDip) * scale);
 
+        _glassStripHeightDip = iconSize + (verticalPadding * 2);
+        // 圆角跟着这条薄带的高度走：面板比过去薄了近一半，沿用固定的 24 会把它压成胶囊。
+        PanelCornerRadius = new CornerRadius(_glassStripHeightDip * StripCornerRadiusRatio);
         _tileStrip.SetMetrics(
-            DockSettings.FixedIconSize * scale,
+            iconSize,
             DockSettings.FixedIconSpacing * scale,
             settings.MagnificationPeak,
-            8 * scale,
+            verticalPadding,
             contentLimit,
-            settings.MagnificationRange);
+            anchorAtTop: StripAtTop);
     }
 
     private double DockScale => double.IsFinite(Settings.SizeScale)
         ? Math.Clamp(Settings.SizeScale, DockSettings.MinimumSizeScale, DockSettings.MaximumSizeScale) : 1;
+
+    /// <summary>
+    /// 玻璃条（与贴边的图标）靠在窗口上缘还是下缘：顶置 Dock 取上缘，其余取下缘。
+    /// </summary>
+    /// <remarks>
+    /// 窗口高度按放大峰值预留，玻璃只画在靠屏幕外缘的那条薄带上；
+    /// 图标一律朝屏幕内部生长，所以这条薄带与「向上还是向下长」都只取决于停靠位置。
+    /// </remarks>
+    private bool StripAtTop => Settings.Placement == DockPlacement.TopCenter;
 
     private double BuiltinEntryWidthDip => 56 * (1 + (Settings.ShowLauncherEntry ? 1 : 0)
         + (Settings.ShowThisPcEntry ? 1 : 0) + (Settings.ShowDesktopIconsEntry ? 1 : 0))
@@ -1487,21 +1545,30 @@ public partial class DockWindow : GlassWindow
             _slidePanelBoundsDip = new Rect(0, visualOffsetDip, ActualWidth, ActualHeight);
             if (ActualWidth > 0 && ActualHeight > 0)
             {
+                // 玻璃只画在靠屏幕外缘那条薄带上；它内侧的空间留给放大后冒出来的图标。
+                var stripHeight = Math.Min(ActualHeight, _glassStripHeightDip);
+                _glassStripBoundsDip = new Rect(0,
+                    StripAtTop ? visualOffsetDip : visualOffsetDip + (ActualHeight - stripHeight),
+                    ActualWidth, stripHeight);
+
                 // Match the launcher: a fixed desktop texture with a moving GPU lens.
                 // Only Content translates. New capture frames keep the same coordinates
                 // throughout the slide and therefore remain consumable during motion.
                 var hiddenOffsetDip = _fullyHiddenOffsetPixels * SlideOutDirection() / scale;
-                GlassSurface.SetPanelShape(_slidePanelBoundsDip.Value, PanelCornerRadius.TopLeft);
+                GlassSurface.SetPanelShape(_glassStripBoundsDip.Value, PanelCornerRadius.TopLeft);
                 GlassSurface.SetContainerTransitionBounds(
                     new Rect(0, Math.Min(0, hiddenOffsetDip), ActualWidth,
                         ActualHeight + Math.Abs(hiddenOffsetDip)));
                 SetSharedPanelClip(_slidePanelBoundsDip.Value, PanelCornerRadius.TopLeft);
             }
             var shadowStrength = Math.Clamp(1 - Math.Abs(visualOffsetDip) / Math.Max(1, ActualHeight), 0, 1);
-            SetTransitionShadowShape(Math.Abs(visualOffsetDip) < .01
-                    ? null
-                    : _slidePanelBoundsDip,
-                PanelCornerRadius.TopLeft, shadowStrength);
+            // 投影一律跟着「可见玻璃条」走，静止时也不例外：传 null 会让投影退回整窗几何，
+            // 而整窗是按放大峰值预留的，于是薄玻璃条外面会留下一圈比它大得多的旧轮廓。
+            // 内容尺寸动画（悬停放大）走 resizeWindow:false，投影因此标为 transient：
+            // 动画中途用低阶轮廓，停帧后由 GlassShadow 自己补一帧全质量。
+            SetTransitionShadowShape(
+                _glassStripBoundsDip ?? _slidePanelBoundsDip,
+                PanelCornerRadius.TopLeft, shadowStrength, transient: !resizeWindow);
             return;
         }
 

@@ -133,9 +133,18 @@ public partial class LauncherWindow : GlassWindow
         if (session is { IsAvailable: false }) return;
         display = session?.Display ?? display ?? DisplayService.Primary();
         if (display is null) return;
-        var rect = WindowPlacementPolicy.Centered(display.WorkArea, _settings.WindowWorkAreaRatio, false);
-        if (session is not null) rect = session.ClampWindowToWorkArea(rect);
         var dipPerPixel = 96.0 / Math.Max(1, display.Dpi);
+        // 高度仍取工作区比例；宽度改为按内容收窄——列数 × 单格宽 + 内容区左右留白，
+        // 面板两侧不再留下大片空白。单格宽跟随由面板高度推出的图标边长。
+        var ratioRect = WindowPlacementPolicy.Centered(display.WorkArea, _settings.WindowWorkAreaRatio, false);
+        var cellWidthDip = ResolveTileCellWidth(ResolveAppIconSize(ratioRect.Height * dipPerPixel, _view.Rows));
+        var contentWidthPixels = Math.Max(1, (int)Math.Round(((_view.Columns * cellWidthDip) + PanelHorizontalChrome) / dipPerPixel));
+        var rect = new PixelRect(
+            display.WorkArea.X + ((display.WorkArea.Width - contentWidthPixels) / 2),
+            ratioRect.Y,
+            contentWidthPixels,
+            ratioRect.Height);
+        if (session is not null) rect = session.ClampWindowToWorkArea(rect);
         if (_transformActive) AbortContainerTransform();
         if (_panelPixelBounds.Width > 0 && (_panelPixelBounds != rect || _panelDipPerPixel != dipPerPixel))
         {
@@ -173,7 +182,7 @@ public partial class LauncherWindow : GlassWindow
             panelBounds.Height * dipPerPixel);
         LauncherPanelRoot.Width = panel.Width;
         LauncherPanelRoot.Height = panel.Height;
-        TileGrid.Width = Math.Min(1120, Math.Max(1, panel.Width - 80));
+        TileGrid.Width = Math.Min(1120, Math.Max(1, panel.Width - PanelHorizontalChrome));
         LauncherPanelRoot.Margin = new Thickness(panel.X, panel.Y, 0, 0);
         LauncherPanelRoot.RenderTransform = Transform.Identity;
         _transitionPanelBoundsDip = panel;

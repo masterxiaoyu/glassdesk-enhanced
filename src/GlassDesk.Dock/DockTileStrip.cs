@@ -19,7 +19,7 @@ namespace GlassDesk.Dock;
 public readonly record struct PaintedTileState(string EntryId, double Scale, int ZIndex, double Left);
 
 /// <summary>
-/// Dock 的磁贴条：放大（推开邻居、整条随指针伸缩）、拖拽排序与溢出滚动都住在这里。
+/// Dock 的磁贴条：悬停放大（指针两侧连成一座小丘）、拖拽排序与溢出滚动都住在这里。
 /// </summary>
 /// <remarks>
 /// <para>
@@ -72,13 +72,24 @@ public sealed class DockTileStrip : Border
     private readonly DockRenderLoop _animationLoop;
     private bool _pointerActive;
     private double _pointerPosition = double.NaN;
-    private int _hoveredTileIndex = -1;
+
+    /// <summary>每枚磁贴的缩放临界阻尼弹簧（放大与收回都从静止起步）。</summary>
+    private DockSpring[] _scaleSprings = [];
 
     private double _iconSize = 48;
     private double _spacing = 8;
     private double _peak = DockSettings.DefaultMagnificationPeak;
-    private double _iconRange = DockSettings.DefaultMagnificationRange;
     private double _verticalPadding = 8;
+
+    /// <summary>
+    /// 磁贴贴着画布上缘还是下缘。贴底（默认）时放大向上生长，顶置 Dock 则贴顶向下生长。
+    /// </summary>
+    /// <remarks>
+    /// 静止时图标落在玻璃条内、离外缘只留 <see cref="_verticalPadding"/> 一条薄边；
+    /// 放大一律朝屏幕内部长——因此画布（进而整条玻璃）的厚度与悬停无关，
+    /// 多出来的高度全部化作悬浮在玻璃之上（顶置时之下）的一截图标。
+    /// </remarks>
+    private bool _anchorAtTop;
 
     /// <summary>可用宽度上限，DIP。0 表示不限（由外层决定）。</summary>
     private double _maxContentWidth;
@@ -248,22 +259,23 @@ public sealed class DockTileStrip : Border
         _animationLoop.Stop();
         _pointerActive = false;
         _pointerPosition = double.NaN;
-        _hoveredTileIndex = -1;
         UpdateTileLayout();
         PaintFrame(null);
     }
 
     /// <summary>应用尺寸设置并重排。滚动封顶也在这里生效。</summary>
-    /// <param name="iconRange">放大沿轴向联动的图标枚数（「放大范围」）。</param>
+    /// <param name="anchorAtTop">
+    /// 磁贴贴画布上缘（顶置 Dock）还是下缘（其余停靠位置）。
+    /// </param>
     public void SetMetrics(double iconSize, double spacing, double peak, double verticalPadding,
-        double maxContentWidth, double iconRange = 1)
+        double maxContentWidth, bool anchorAtTop = false)
     {
         _iconSize = Math.Max(1, iconSize);
         _spacing = Math.Max(0, spacing);
         _peak = Math.Max(1, peak);
-        _iconRange = Math.Max(1, iconRange);
         _verticalPadding = Math.Max(0, verticalPadding);
         _maxContentWidth = Math.Max(0, maxContentWidth);
+        _anchorAtTop = anchorAtTop;
 
         // 封顶必须落到**实际布局**上，否则视口会随内容无限变宽：
         // 磁贴只会被窗口裁掉、滚不动也点不到。这里把上限设在控件自身的 MaxWidth 上，
@@ -278,7 +290,6 @@ public sealed class DockTileStrip : Border
     public void NotifyPointerLeft()
     {
         _pointerActive = false;
-        _hoveredTileIndex = -1;
         EnsureAnimating();
     }
 
@@ -289,6 +300,13 @@ public sealed class DockTileStrip : Border
     /// <summary>垂直于 Dock 轴需要的厚度（DIP，含放大空间）。</summary>
     public double RequiredThickness =>
         DockMagnification.RequiredThickness(_iconSize, _peak, _verticalPadding);
+
+    /// <summary>
+    /// 磁贴静止时的上缘（画布坐标，DIP）：贴着靠近屏幕外缘的那一侧。
+    /// </summary>
+    private double RestTileTop => _anchorAtTop
+        ? _verticalPadding
+        : _canvas.Height - _verticalPadding - _iconSize;
 
     /// <summary>内容是否超出了封顶宽度。</summary>
     public bool CanScroll => _maxContentWidth > 0 && RequiredLength > _maxContentWidth;
@@ -839,12 +857,11 @@ public sealed class DockTileStrip : Border
         else PaintFrame(CurrentPointerOrNull());
     }
 
-    /// <summary>动画帧：所有磁贴同时追随当前指针对应的目标缩放，全部到位后停帧。</summary>
+    /// <summary>动画帧：整行追着指针连成一座小丘，全部到位后停帧。</summary>
     private bool OnFrame(double deltaSeconds)
     {
         var targetPointer = CurrentPointerOrNull();
-        // Resolve the latest pointer once per frame, rather than for every queued mouse event.
-        _hoveredTileIndex = targetPointer is { } position ? FindHoveredTile(position) : -1;
+
         if (ThemeService.Current?.AnimationsEnabled == false)
         {
             PaintFrame(targetPointer);
@@ -858,7 +875,6 @@ public sealed class DockTileStrip : Border
         _animationLoop.Stop();
         _pointerActive = false;
         _pointerPosition = double.NaN;
-        _hoveredTileIndex = -1;
         PaintFrame(null);
     }
 
@@ -871,92 +887,64 @@ public sealed class DockTileStrip : Border
     /// </remarks>
     public void PaintFrame(double? pointerPosition)
     {
-        _ = DockMagnification.ComputeInto(
-            _paintedGeometry, _iconSize, _spacing, _peak, pointerPosition, PeakIndexFor(pointerPosition), _iconRange);
-        PaintGeometry(_paintedGeometry);
+        // 即时绘制（停帧、动画关闭、指针归位）不走弹簧：清掉弹簧状态，
+        // 下一次动画重新从当前实际值起步，避免从残留速度「弹」一下。
+        ResetSprings();
+        var length = DockMagnification.ComputeInto(
+            _paintedGeometry, _iconSize, _spacing, _peak, pointerPosition);
+        PaintGeometry(_paintedGeometry, length);
     }
 
     private bool AnimateFrame(double? pointerPosition, double deltaSeconds)
     {
+        // 目标缩放出小丘曲线；中心这一步不算，交给 Layout 按缩放后的宽度重排。
         var targets = _targetGeometry;
-        _ = DockMagnification.ComputeInto(
-            targets, _iconSize, _spacing, _peak, pointerPosition, PeakIndexFor(pointerPosition), _iconRange);
+        DockMagnification.ResolveScales(targets, _iconSize, _spacing, _peak, pointerPosition);
         var geometry = _paintedGeometry;
-        var allSettled = true;
+        var settled = true;
 
         for (var index = 0; index < targets.Length; index++)
         {
             var tile = _tiles[index];
             var currentScale = tile.RenderTransform is ScaleTransform transform ? transform.ScaleX : 1.0;
             var targetScale = targets[index].Scale;
-            var nextScale = DockHoverScale.Advance(currentScale, targetScale, deltaSeconds);
+            var nextScale = _scaleSprings[index].Advance(
+                currentScale, targetScale, deltaSeconds, DockHoverScale.Frequency, .001);
 
-            // 位置同样要做缓动：「推开邻居」排布下每一帧整行的中心都在移动，
-            // 直接跳到目标值会让放大显得「啪」地一下，而不是平滑撑开。
-            var left = Canvas.GetLeft(tile);
-            var currentCenter = double.IsNaN(left) ? targets[index].Center : left + (_iconSize / 2);
-            var nextCenter = DockHoverScale.AdvanceCenter(currentCenter, targets[index].Center, deltaSeconds);
-
-            if (nextScale != targetScale || nextCenter != targets[index].Center)
+            if (nextScale != targetScale)
             {
-                allSettled = false;
+                settled = false;
             }
 
-            geometry[index] = new TileGeometry(nextCenter, nextScale);
+            geometry[index] = new TileGeometry(0, nextScale);
         }
 
-        PaintGeometry(geometry);
-        return allSettled;
+        // 邻居让位与整行变宽都出自同一次累加：缩放是弹簧推进中的中间值，
+        // 位置是它的纯函数，因此位置与缩放在动画中途也永远自洽。
+        var length = DockMagnification.Layout(geometry, _iconSize, _spacing, _peak);
+        PaintGeometry(geometry, length);
+        return settled;
     }
 
-    /// <summary>指针正下方那枚磁贴的索引——它的缩放被单独钉到峰值（-1 表示没有）。</summary>
-    private int PeakIndexFor(double? pointerPosition)
-        => pointerPosition is null ? -1 : _hoveredTileIndex;
-
-    private int FindHoveredTile(double contentPosition)
+    private void ResetSprings()
     {
-        var nearestIndex = -1;
-        var nearestDistance = double.PositiveInfinity;
-        var halfExpandedWidth = _iconSize * _peak / 2;
-
-        for (var index = 0; index < _models.Count; index++)
+        for (var index = 0; index < _scaleSprings.Length; index++)
         {
-            var center = DockMagnification.SlotCenter(index, _iconSize, _spacing, _peak);
-            var distance = Math.Abs(contentPosition - center);
-            if (distance <= halfExpandedWidth && distance < nearestDistance)
-            {
-                nearestIndex = index;
-                nearestDistance = distance;
-            }
+            _scaleSprings[index].Reset();
         }
-
-        return nearestIndex;
     }
 
-    private void UpdateTileLayout()
+    /// <summary>
+    /// 把这一帧的几何落到屏幕上：画布长度、缩放、z 序与位置全部按 <paramref name="geometry"/> 写。
+    /// </summary>
+    /// <param name="geometry">本帧几何（缩放与中心）。</param>
+    /// <param name="length">本帧的内容总长，DIP；画布宽度每帧跟着它变，整条玻璃面板因此左右延伸。</param>
+    private void PaintGeometry(TileGeometry[] geometry, double length)
     {
-        var count = _models.Count;
-        if (_paintedGeometry.Length != count)
-        {
-            _paintedGeometry = new TileGeometry[count];
-            _targetGeometry = new TileGeometry[count];
-            _paintOrder = Enumerable.Range(0, count).ToArray();
-        }
-        DockMagnification.ComputeInto(_paintedGeometry, _iconSize, _spacing, _peak, null);
-        _canvas.Width = DockMagnification.RequiredLength(count, _iconSize, _spacing, _peak);
-        _canvas.Height = RequiredThickness;
-        var halfOverhangThickness = (_canvas.Height - _iconSize) / 2;
-        for (var index = 0; index < count; index++)
-        {
-            Canvas.SetLeft(_tiles[index], _paintedGeometry[index].Center - _iconSize / 2);
-            Canvas.SetTop(_tiles[index], halfOverhangThickness);
-        }
-        UpdateGroupDivider(_paintedGeometry);
-        UpdateFades();
-    }
+        // 画布宽度每帧重设：放大让整行变长，Dock 的玻璃条随之向两侧延伸，
+        // 放大的图标因此不会压住邻居。窗口按内容自适应，尺寸链路会自动跟上。
+        if (!double.IsNaN(length) && _canvas.Width != length) _canvas.Width = length;
 
-    private void PaintGeometry(TileGeometry[] geometry)
-    {
         // z 序取绘制与命中共同的那一份：缩放大的在上，重叠处可见者即被点中者。
         var order = _paintOrder;
         Array.Sort(order, _paintOrderComparer);
@@ -979,15 +967,43 @@ public sealed class DockTileStrip : Border
                 if (transform.ScaleY != scale) transform.ScaleY = scale;
             }
 
-            // 位置也要写：推开排布下中心每帧都在动。不写就会让磁贴停在旧位置、
-            // 命中读到的 Canvas.GetLeft 也不是屏幕上的真值（视觉即所得会破掉）。
+            // 位置每帧跟着重排：山丘下邻居要按缩放后的宽度让位，中心不再是常量。
             var left = center - (_iconSize / 2);
             if (!double.IsNaN(left) && Canvas.GetLeft(tile) != left) Canvas.SetLeft(tile, left);
-        }
 
-        // 画布宽度随本帧几何伸缩：外层窗口是内容自适应的，于是整条栏跟着指针变长/变短。
-        var length = DockMagnification.Length(geometry, _iconSize, _peak);
-        if (_canvas.Width != length) _canvas.Width = length;
+            // 竖直方向贴着靠屏幕外缘的那一侧生长：贴底时向上长、顶置时向下长，
+            // 薄玻璃条的厚度因此恒定（见 UpdateTileLayout）。缩放绕磁贴中心，
+            // 所以贴底要保持「底边不动」上缘就得抬高 (1+scale)/2 个图标高，反之亦然。
+            var half = _iconSize / 2;
+            var top = _anchorAtTop
+                ? _verticalPadding + (half * (scale - 1))
+                : _canvas.Height - _verticalPadding - (half * (1 + scale));
+            if (!double.IsNaN(top) && Canvas.GetTop(tile) != top) Canvas.SetTop(tile, top);
+        }
+    }
+
+    private void UpdateTileLayout()
+    {
+        var count = _models.Count;
+        if (_paintedGeometry.Length != count)
+        {
+            _paintedGeometry = new TileGeometry[count];
+            _targetGeometry = new TileGeometry[count];
+            _paintOrder = Enumerable.Range(0, count).ToArray();
+            _scaleSprings = new DockSpring[count];
+        }
+        ResetSprings();
+        _canvas.Width = DockMagnification.ComputeInto(_paintedGeometry, _iconSize, _spacing, _peak, null);
+        _canvas.Height = RequiredThickness;
+        // 一律贴着靠屏幕外缘的那一侧：静止时图标就落在薄玻璃条里，放大只朝屏幕内部长。
+        // 因此这条画布（进而整条玻璃）的厚度与悬停无关，永远是 RequiredThickness。
+        for (var index = 0; index < count; index++)
+        {
+            Canvas.SetLeft(_tiles[index], _paintedGeometry[index].Center - _iconSize / 2);
+            Canvas.SetTop(_tiles[index], RestTileTop);
+        }
+        UpdateGroupDivider(_paintedGeometry);
+        UpdateFades();
     }
 
     /// <summary>
@@ -1009,7 +1025,8 @@ public sealed class DockTileStrip : Border
         var firstEntryCenter = geometry[AppTileCount].Center;
 
         Canvas.SetLeft(_groupDivider, (lastAppCenter + firstEntryCenter) / 2);
-        Canvas.SetTop(_groupDivider, _iconSize * 0.15);
+        // 跟随磁贴的静止上缘（贴底/贴顶不同），再落到图标竖直中线附近。
+        Canvas.SetTop(_groupDivider, RestTileTop + (_iconSize * 0.15));
         _groupDivider.Height = _iconSize * 0.7;
         _groupDivider.Visibility = Visibility.Visible;
 

@@ -15,12 +15,15 @@ namespace GlassDesk.UI.Controls;
 public sealed class GlassShadow : IDisposable
 {
     private const double Padding = 42;
+    /// <summary>内容尺寸动画停帧后，再等这么久就补一帧全质量投影。</summary>
+    private const int TransientSettleDelayMilliseconds = 140;
     private readonly GlassWindow _owner;
     private readonly Window _window;
     private readonly ShadowDrawing _drawing = new();
     private readonly List<DependencyPropertyDescriptor> _descriptors = [];
     private HwndSource? _ownerSource;
     private DispatcherOperation? _pendingUpdate;
+    private DispatcherTimer? _qualityTimer;
     private bool _disposed;
     private bool _updating;
     private bool _inputTransparent;
@@ -29,6 +32,7 @@ public sealed class GlassShadow : IDisposable
     private Rect? _transitionPanel;
     private double _transitionRadius;
     private double _transitionStrength = 1;
+    private bool _transitionTransient;
     private int _ownerPixelWidth, _ownerPixelHeight, _paddingLeftPixels, _paddingTopPixels;
     private double _ownerScale, _shadowScale;
     private Size _shadowSize;
@@ -79,7 +83,7 @@ public sealed class GlassShadow : IDisposable
 
     public bool IsVisible => !_disposed && _window.IsVisible;
 
-    internal void SetTransitionShape(Rect? panelBounds, double radius, double strength = 1)
+    internal void SetTransitionShape(Rect? panelBounds, double radius, double strength = 1, bool transient = false)
     {
         if (_disposed) return;
         _transitionPanel = panelBounds;
@@ -89,9 +93,42 @@ public sealed class GlassShadow : IDisposable
         // Sliding content does not move the fixed owner HWND, so no owner-change
         // event will reconcile a zero-opacity shadow. Hide its HWND explicitly;
         // a visible transparent shadow still blocks safe desktop sampling.
-        if (_transitionStrength <= 0) Hide();
-        else if (!_window.IsVisible) Update();
+        if (_transitionStrength <= 0)
+        {
+            _transitionTransient = false;
+            _qualityTimer?.Stop();
+            Hide();
+            return;
+        }
+        // Dock 悬停放大时内容宽度逐帧在变，投影几何也就逐帧重算：全质量是四组共
+        // 一百多层超椭圆，每帧重建会明显拖慢整条栏。动画期间只画低阶轮廓，停帧后
+        // 再由定时器补一帧全质量——静止状态看到的仍然是原来那一份投影。
+        _transitionTransient = transient;
+        if (transient) RestartQualityTimer();
+        else _qualityTimer?.Stop();
+        if (!_window.IsVisible) Update();
         else UpdatePanelGeometry();
+    }
+
+    /// <summary>每次内容尺寸变化都续期；连续动画期间不会触发，停帧 140ms 后补全质量。</summary>
+    private void RestartQualityTimer()
+    {
+        if (_qualityTimer is null)
+        {
+            _qualityTimer = new DispatcherTimer(DispatcherPriority.Background, _owner.Dispatcher)
+            { Interval = TimeSpan.FromMilliseconds(TransientSettleDelayMilliseconds) };
+            _qualityTimer.Tick += (_, _) => SettleTransitionQuality();
+        }
+        _qualityTimer.Stop();
+        _qualityTimer.Start();
+    }
+
+    private void SettleTransitionQuality()
+    {
+        _qualityTimer?.Stop();
+        if (_disposed || !_transitionTransient) return;
+        _transitionTransient = false;
+        if (_window.IsVisible) UpdatePanelGeometry();
     }
 
     /// <summary>Synchronizes visibility, physical position, DPI, geometry, opacity, and Z order.</summary>
@@ -174,6 +211,8 @@ public sealed class GlassShadow : IDisposable
         _disposed = true;
         _pendingUpdate?.Abort();
         _pendingUpdate = null;
+        _qualityTimer?.Stop();
+        _qualityTimer = null;
         _owner.SourceInitialized -= OnOwnerSourceInitialized;
         _owner.LocationChanged -= OnOwnerChanged;
         _owner.SizeChanged -= OnOwnerSizeChanged;
@@ -325,11 +364,15 @@ public sealed class GlassShadow : IDisposable
         }
 
         _drawing.SetCompactShape(_transitionPanel is not null && _owner.UsesSquirclePanelGeometry);
-        _drawing.SetGeometry(_owner, panel, radius, _shadowSize, _ownerScale / _shadowScale);
+        _drawing.SetGeometry(_owner, panel, radius, _shadowSize, _ownerScale / _shadowScale, _transitionTransient);
     }
 
     private sealed class ShadowDrawing : FrameworkElement
     {
+        /// <summary>静止时的嵌套轮廓层数：这一份才是最终观感。</summary>
+        private const int Steps = 32;
+        /// <summary>内容尺寸动画中途的层数。总和不变，只是轮廓更粗。</summary>
+        private const int TransientSteps = 8;
         private GlassWindow? _owner;
         private Rect _panel;
         private double _radius;
@@ -337,17 +380,20 @@ public sealed class GlassShadow : IDisposable
         private double _scale = 1;
         private DrawingGroup? _drawing;
         private bool _compactShape;
+        private bool _transient;
         private LiquidGlassDebugView _view;
         private LiquidGlassFinishingParameters _finishingParameters = LiquidGlassFinishingParameters.Default;
 
-        internal void SetGeometry(GlassWindow owner, Rect panel, double radius, Size size, double scale)
+        internal void SetGeometry(GlassWindow owner, Rect panel, double radius, Size size, double scale, bool transient)
         {
-            if (ReferenceEquals(_owner, owner) && _panel == panel && _radius == radius && _size == size && _scale == scale) return;
+            if (ReferenceEquals(_owner, owner) && _panel == panel && _radius == radius && _size == size
+                && _scale == scale && _transient == transient) return;
             _owner = owner;
             _panel = panel;
             _radius = radius;
             _size = size;
             _scale = scale;
+            _transient = transient;
             _drawing = null;
             InvalidateVisual();
         }
@@ -415,11 +461,13 @@ public sealed class GlassShadow : IDisposable
 
         private void DrawSoftShadow(DrawingContext context, double extent, double offset, double opacity, Color color)
         {
-            const int Steps = 32;
-            for (var step = Steps; step >= 1; step--)
+            // 内容尺寸动画中途用低阶轮廓：整条栏正在滑动，少一半以上的嵌套层看不出来，
+            // 却把这一帧要新建的超椭圆几何砍到四分之一。停帧后定时器会补一帧全质量。
+            var steps = _transient ? TransientSteps : Steps;
+            for (var step = steps; step >= 1; step--)
             {
-                var distance = extent * step / Steps;
-                var previous = extent * (step - 1) / Steps;
+                var distance = extent * step / steps;
+                var previous = extent * (step - 1) / steps;
                 // Nested translucent contours integrate the Gaussian falloff without an
                 // opaque source shape or an effect that could spill back into the glass.
                 var alpha = opacity * (Math.Exp(-4.5 * previous * previous / (extent * extent))

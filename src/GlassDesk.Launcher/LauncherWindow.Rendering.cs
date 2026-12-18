@@ -31,7 +31,17 @@ public partial class LauncherWindow
         return (int)Math.Ceiling(size * Math.Max(dpi.DpiScaleX, dpi.DpiScaleY) * 1.25);
     }
 
-    private double AppIconSize => Math.Clamp(Math.Floor(((LauncherPanelRoot.Height - 160) / _view.Rows - 44) / 4) * 4, 32, 64);
+    /// <summary>启动台内容区左右各 40 DIP 的留白（LauncherContent 的 Margin）。</summary>
+    private const double PanelHorizontalChrome = 80;
+
+    /// <summary>图标边长由面板高度与行数推出，使网格纵向填满面板。</summary>
+    private static double ResolveAppIconSize(double panelHeight, int rows) =>
+        Math.Clamp(Math.Floor(((panelHeight - 160) / Math.Max(1, rows) - 44) / 4) * 4, 32, 64);
+
+    /// <summary>单格宽度：够放一枚图标，再留出高亮与文字的余量。</summary>
+    private static double ResolveTileCellWidth(double iconSize) => Math.Max(iconSize + 32, 88);
+
+    private double AppIconSize => ResolveAppIconSize(LauncherPanelRoot.Height, _view.Rows);
     private List<LauncherSlot> CurrentSlots()
     {
         if (_services is null || _workspace is null) return [];

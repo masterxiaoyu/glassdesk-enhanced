@@ -55,7 +55,6 @@ public static class SettingsPageEditor
             || !Range(dock.SizeScale, DockSettings.MinimumSizeScale, DockSettings.MaximumSizeScale)
             || !Range(dock.IconSize, 32, 96) || !Range(dock.IconSpacing, 0, 24)
             || !Range(dock.MagnificationPeak, DockSettings.MinimumMagnificationPeak, DockSettings.MaximumMagnificationPeak)
-            || !Range(dock.MagnificationRange, DockSettings.MinimumMagnificationRange, DockSettings.MaximumMagnificationRange)
             || !Range(dock.OffsetX, -200, 200) || !Range(dock.OffsetY, -200, 200)
             || !Range(dock.AutoHideLeaveDelayMs, 0, 3000) || !Range(dock.EdgeHotzoneSize, 1, 64)
             || !Enum.IsDefined(dock.Placement)) return "Dock 数值超出允许范围。";

@@ -322,7 +322,6 @@ public static class TranslationCatalog
         ["Settings.Dock.Placement.TopCenter"] = "Top center",
         ["Settings.Dock.Scale"] = "Scale",
         ["Settings.Dock.MagnificationPeak"] = "Magnification (1–2×)",
-        ["Settings.Dock.MagnificationRange"] = "Magnification range (1–6 icons)",
         ["Settings.Dock.FrameLength"] = "Length (logical pixels)",
         ["Settings.Dock.FitContentWidth"] = "Fit content width",
         ["Settings.Dock.OffsetX"] = "Horizontal offset (logical pixels)",
@@ -494,7 +493,6 @@ public static class TranslationCatalog
             "The settings file has values outside the supported range; the nearest valid values are shown. Reset this page to defaults first to avoid overwriting the original data.",
         ["Settings.Dock.Scale.Readout"] = "{0} · icon {1} logical pixels",
         ["Settings.Dock.MagnificationPeak.Readout"] = "Zoom {0}×",
-        ["Settings.Dock.MagnificationRange.Readout"] = "{0} icons each side",
         ["Settings.Dock.FrameLength.Readout"] = "Length: {0} logical pixels",
         ["Settings.Dock.Saved"] = "Saved · scale {0}",
         ["Settings.Launcher.OutOfRange"] =
@@ -807,7 +805,6 @@ public static class TranslationCatalog
         ["Settings.Dock.Placement.TopCenter"] = "顶部居中",
         ["Settings.Dock.Scale"] = "缩放比例",
         ["Settings.Dock.MagnificationPeak"] = "放大倍数（1–2 倍）",
-        ["Settings.Dock.MagnificationRange"] = "放大范围（1–6 枚）",
         ["Settings.Dock.FrameLength"] = "长度（逻辑像素）",
         ["Settings.Dock.FitContentWidth"] = "自适应内容宽度",
         ["Settings.Dock.OffsetX"] = "水平偏移（逻辑像素）",

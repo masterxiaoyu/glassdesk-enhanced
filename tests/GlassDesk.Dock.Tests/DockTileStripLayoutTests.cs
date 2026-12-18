@@ -49,7 +49,7 @@ public class DockTileStripLayoutTests
     }
 
     [Fact]
-    public void 相邻磁贴不重叠_命中覆盖它的那一枚()
+    public void 绘制层级最高的磁贴就是命中覆盖它的那一枚()
     {
         StaTest.Run(() =>
         {
@@ -57,26 +57,19 @@ public class DockTileStripLayoutTests
             strip.SetMetrics(Size, Spacing, Peak, 8, 0);
             strip.SetTiles(Models(3));
 
-            // 指针停在第 1 枚上：它取峰值、把右侧邻居推开。
+            // 指针停在第 1 枚上：它取峰值、盖在邻居之上。
             strip.PaintFrame(DockMagnification.SlotCenter(1, Size, Spacing, Peak));
 
             var tiles = strip.PaintedTiles;
             var geometry = strip.PaintedGeometry.ToArray();
 
-            // 推开排布下任意相邻两枚磁贴都保留 spacing，绝不重叠。
-            for (var index = 1; index < geometry.Length; index++)
-            {
-                var previousEnd = geometry[index - 1].Center + (Size * geometry[index - 1].Scale / 2);
-                var currentStart = geometry[index].Center - (Size * geometry[index].Scale / 2);
-
-                Assert.True(
-                    currentStart >= previousEnd - 0.001,
-                    $"第 {index - 1} 枚与第 {index} 枚重叠：{previousEnd:F2} > {currentStart:F2}");
-            }
+            // 只有指针下那一枚放大——邻居保持原尺寸，整行长度不变。
+            Assert.Equal(1, geometry.Count(tile => Math.Abs(tile.Scale - Peak) < 1e-9));
+            Assert.All(geometry, tile => Assert.True(tile.Scale == 1.0 || Math.Abs(tile.Scale - Peak) < 1e-9));
 
             // 扫一遍整行：凡是命中结果非 -1 的位置，命中的必须是
             // 「覆盖该点、且绘制层级最高」的那一枚——绘制与命中不得相反。
-            var length = DockMagnification.Length(geometry, Size, Peak);
+            var length = strip.RequiredLength;
             var sampled = 0;
 
             for (var probe = 0.0; probe <= length; probe += 1)

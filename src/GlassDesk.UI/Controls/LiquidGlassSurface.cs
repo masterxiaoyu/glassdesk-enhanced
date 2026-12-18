@@ -49,7 +49,27 @@ public sealed partial class LiquidGlassSurface : FrameworkElement, IDisposable
         bool Dark, double Clarity, bool Launchpad, LiquidGlassSamplingParameters Sampling,
         LiquidGlassWeightParameters Weights, LiquidGlassLodParameters Lod,
         LiquidGlassFinishingParameters Finishing, LiquidGlassBrdfParameters Brdf,
-        LiquidGlassDispersionParameters Dispersion, long RecoveryGeneration);
+        LiquidGlassDispersionParameters Dispersion, long RecoveryGeneration)
+    {
+        /// <summary>
+        /// 与几何无关的材质身份：材质形态、明暗、清晰度、DPI、调试参数与恢复代次
+        /// 才是「已捕获的桌面材质还能不能用」的依据。面板尺寸与屏幕位置属于几何，
+        /// 不能算进身份——Dock 放大时面板每帧变宽、窗口每帧重新居中，几何一变材质
+        /// 就被作废、掉回 Ambient 灰底，读起来就是「鼠标一放上去整块面板就变色」。
+        /// </summary>
+        internal bool SameMaterialAs(MaterialStamp other) => Dpi.Equals(other.Dpi) && Material == other.Material
+            && Dark == other.Dark && Clarity == other.Clarity && Launchpad == other.Launchpad
+            && Sampling == other.Sampling && Weights == other.Weights && Lod == other.Lod
+            && Finishing == other.Finishing && Brdf == other.Brdf && Dispersion == other.Dispersion
+            && RecoveryGeneration == other.RecoveryGeneration;
+
+        /// <summary>材质身份相同，且屏幕位置只有放大动画级的轻微漂移（换显示器仍会作废）。</summary>
+        internal bool IsStableMaterialFor(MaterialStamp other) =>
+            SameMaterialAs(other) && (Origin - other.Origin).Length <= MaxOriginDriftDip;
+
+        /// <summary>窗口随内容重新居中时面板在屏幕上的位移上限。</summary>
+        private const double MaxOriginDriftDip = 64;
+    }
     private ThemeService? _theme;
     private double _observedBackgroundClarity = .5;
     private double _transitionBlurRadius;
@@ -81,6 +101,14 @@ public sealed partial class LiquidGlassSurface : FrameworkElement, IDisposable
     private GlassBackdropScene? _backdropScene;
     private GlassBackdropScene? _frameScene, _transitionBackdropScene;
     private long _materialRetentionUntil;
+
+    /// <summary>
+    /// 场景刚变（开新窗口、桌面换图）时，已经合成好的材质还能再顶多久。
+    /// 只是「等新的一帧合成好」的缓冲：新帧一提交就立刻归零。给短了（原先 100 ms）
+    /// 会让一次稍慢的重捕把材质直接丢掉，面板随即掉回兼容层，读起来就是「开个窗口就变色」。
+    /// </summary>
+    private static readonly long MaterialRetentionTicks = Stopwatch.Frequency * 300 / 1000;
+
     private static int _nextDiagnosticId;
     private readonly int _diagnosticId = Interlocked.Increment(ref _nextDiagnosticId);
     private string? _diagnosticMaterial;
@@ -113,19 +141,31 @@ public sealed partial class LiquidGlassSurface : FrameworkElement, IDisposable
             var stamp = ReadMaterialStamp();
             return _backdropScene is not null &&
                 ((_frame is not null && _frameScene?.Equals(_backdropScene) == true
-                    || _transitionBackdrop is not null && _transitionBackdropScene?.Equals(_backdropScene) == true) && _materialStamp == stamp
+                    || _transitionBackdrop is not null && _transitionBackdropScene?.Equals(_backdropScene) == true)
+                    && _materialStamp is not null && _materialStamp.IsStableMaterialFor(stamp)
                 || _compatibilityIsDesktopSnapshot && _compatibilityBackdrop is not null
-                    && _compatibilityScene?.Equals(_backdropScene) == true && _compatibilityStamp == stamp);
+                    && _compatibilityScene?.Equals(_backdropScene) == true
+                    && _compatibilityStamp is not null && _compatibilityStamp.IsStableMaterialFor(stamp));
         }
     }
     /// <summary>Stable capture rectangle in owner-window DIPs when the surface is visually transformed.</summary>
     public Rect? CaptureBoundsInWindow { get; set; }
 
     /// <summary>Capture the full animation path; only the shared live geometry masks it.</summary>
+    /// <remarks>
+    /// 范围一次留足放大余量（<see cref="TransitionCapturePaddingDip"/>），此后只要仍覆盖得住
+    /// 当前面板就不再重设。Dock 放大时面板每帧都在变宽变高、窗口也随内容重新居中：若每帧
+    /// 都按当前尺寸重设范围，<c>_worker.Invalidate()</c> 会逐帧作废正在合成的帧，玻璃材质
+    /// 永远提交不上来——面板反复掉回 Ambient 灰底（悬停变色），动画也跟着发顿。
+    /// </remarks>
     public void SetContainerTransitionBounds(Rect? bounds)
     {
         if (_transitionCaptureBounds == bounds) return;
-        _transitionCaptureBounds = bounds;
+        if (bounds is { IsEmpty: false } requested && _transitionCaptureBounds is { IsEmpty: false } current
+            && current.Contains(requested)) return;
+        _transitionCaptureBounds = bounds is { IsEmpty: false } target
+            ? Rect.Inflate(target, TransitionCapturePaddingDip, TransitionCapturePaddingDip)
+            : bounds;
         _worker.Invalidate();
         _lastSource = null;
         SetTimerInterval(GlassBackgroundLayer.LiveFrameInterval);
@@ -134,16 +174,31 @@ public sealed partial class LiquidGlassSurface : FrameworkElement, IDisposable
         InvalidateVisual();
     }
 
+    /// <summary>过渡捕获范围预留的放大余量（DIP）。</summary>
+    private const double TransitionCapturePaddingDip = 64;
+
+    /// <summary>
+    /// 兼容材质底图的尺寸容差（DIP）。这张底图只有 32×24，差几十 DIP 的拉伸在观感上完全看不出来。
+    /// </summary>
+    /// <remarks>
+    /// 尺寸动画（Dock 悬停放大）时面板每帧都在变宽，若按等号比对，这张底图会逐帧重采样一次
+    /// 实况材质——把整张 live 贴图拷出来、双层抽样、再重新渲染一遍。给出容差后，只有尺寸真正
+    /// 跨过这个门槛时才重做，位移动画期间直接复用。
+    /// </remarks>
+    private const double CompatibleMaterialSizeTolerance = 32;
+
     /// <summary>One physical panel inside an untransformed host; capture and drawing share its bounds.</summary>
     public void SetPanelShape(Rect bounds, double radius, Geometry? geometry = null)
     {
         if (bounds.IsEmpty || bounds.Width <= 0 || bounds.Height <= 0) return;
         _panelShape = bounds;
         _panelRadius = double.IsFinite(radius) ? Math.Max(0, radius) : 0;
-        _panelGeometry = geometry;
-        Clip = geometry ?? (Window.GetWindow(this) is GlassWindow owner
+        // 构建一次、两处共用：这一份既是 <see cref="Clip"/>，也被 OnRender 的 CreatePanel 复用。
+        // 悬停放大时面板每帧都在变，若这里把结果丢掉，同样的超椭圆每帧要白白重建两遍。
+        _panelGeometry = geometry ?? (Window.GetWindow(this) is GlassWindow owner
             ? owner.CreateGlassPanelGeometry(bounds, _panelRadius)
             : SquircleGlassGeometry.Create(bounds, _panelRadius));
+        Clip = _panelGeometry;
         CaptureBoundsInWindow = bounds;
         UpdateTransitionLayer();
         InvalidateVisual();
@@ -403,12 +458,11 @@ public sealed partial class LiquidGlassSurface : FrameworkElement, IDisposable
         // Capture and WPF state stay on the dispatcher. Do not acquire or enqueue another
         // frame while the immutable previous capture is being composed off the UI thread.
         if (_worker.IsBusy) return;
-        var reduced = ThemeService.Current?.AnimationsEnabled == false;
-        var hovering = owner.IsMouseOver && !reduced;
+        // 高光静止：玻璃面板不再随指针提亮或漂移。之前 _light/_hover 会跟随鼠标位置与
+        // 悬停状态滑动，读起来就是「鼠标一放上去整块面板就变色」，这里固定为常量高光。
         var panelRect = _panelShape ?? new Rect(RenderSize);
-        var target = hovering ? Math.Clamp((Mouse.GetPosition(this).X - panelRect.X) / panelRect.Width, .05, .95) : .35;
-        _light += (target - _light) * (reduced ? 1 : .22);
-        _hover += ((hovering ? 1 : 0) - _hover) * (reduced ? 1 : .2);
+        _light = .35;
+        _hover = 0;
         var samplingParameters = LiquidGlassDebugState.SamplingParameters;
         var weightParameters = LiquidGlassDebugState.WeightParameters;
         var lodParameters = LiquidGlassDebugState.LodParameters;
@@ -624,15 +678,14 @@ public sealed partial class LiquidGlassSurface : FrameworkElement, IDisposable
         UpdateTransitionLayer();
         RefreshOpticalRefreshRate();
         // An unchanged desktop no longer needs a fresh refraction per display frame.
-        // Reuse the committed material at the idle cadence until the pointer, an
-        // animation or the captured scene changes, then snap back to the live interval.
-        var settled = Math.Abs(_light - target) < .02 && Math.Abs(_hover - (hovering ? 1 : 0)) < .02;
-        var idle = !hovering && settled && source is not null && _lastCaptureSequence == committedSequence
+        // Reuse the committed material at the idle cadence until the captured scene
+        // changes, then snap back to the live interval. (高光已静止，指针位置不再参与判定。)
+        var idle = source is not null && _lastCaptureSequence == committedSequence
             && kind is GlassBackdropSource.LiveDesktop or GlassBackdropSource.CompatibleScene;
         SetTimerInterval(_transitionProgress < 1
             ? GlassBackgroundLayer.TransitionFrameInterval
             : idle ? GlassBackgroundLayer.IdleFrameInterval
-            : source is null || kind is GlassBackdropSource.LiveDesktop or GlassBackdropSource.CompatibleScene || hovering
+            : source is null || kind is GlassBackdropSource.LiveDesktop or GlassBackdropSource.CompatibleScene
                 ? GlassBackgroundLayer.LiveFrameInterval : TimeSpan.FromMilliseconds(160));
         InvalidateVisual();
     }
@@ -950,23 +1003,22 @@ public sealed partial class LiquidGlassSurface : FrameworkElement, IDisposable
     {
         var stamp = ReadMaterialStamp();
         var bounds = new Rect(size);
-        if (_compatibilityBackdrop is not null && _compatibilityStamp == stamp && _compatibilityBounds == bounds) return;
+        // 位置/尺寸只是几何：重新居中不必重做这张底图（重做一次还会多走一遍色彩管线的近似）。
+        // 容差是给「尺寸动画」留的：Dock 悬停放大时面板每帧都在变宽，若按等号比对，
+        // 这张底图会逐帧重采样一次实况材质（整张贴图拷出来 + 双层抽样 + 重新渲染），
+        // 而它只是一张 32×24 的模糊底色，差几十 DIP 的拉伸完全看不出来。
+        if (_compatibilityBackdrop is not null && _compatibilityStamp is { } previous && previous.SameMaterialAs(stamp)
+            && Math.Abs(_compatibilityBounds.Width - bounds.Width) <= CompatibleMaterialSizeTolerance
+            && Math.Abs(_compatibilityBounds.Height - bounds.Height) <= CompatibleMaterialSizeTolerance) return;
         if (_compatibilityIsDesktopSnapshot) RevealMaterialInvalidationReason = $"origin {_compatibilityStamp?.Origin} => {stamp.Origin}; dpi {_compatibilityStamp?.Dpi.DpiScaleX} => {stamp.Dpi.DpiScaleX}; bounds {_compatibilityBounds} => {bounds}; capture {_compatibilityStamp?.CaptureBounds} => {stamp.CaptureBounds}";
         _compatibilityStamp = stamp; _compatibilityBounds = bounds;
         // A small, fully opaque ambient texture is immediately available. It contains
         // no screen pixels and enters the exact production lens, tint and blur path.
         const int width = 32, height = 24;
-        var source = new byte[width * height * 4];
-        for (var y = 0; y < height; y++)
-        for (var x = 0; x < width; x++)
-        {
-            var i = (y * width + x) * 4;
-            var variation = (byte)(12 * x / width + 14 * y / height);
-            source[i] = (byte)((stamp.Dark ? 51 : 208) + variation);
-            source[i + 1] = (byte)((stamp.Dark ? 43 : 205) + variation);
-            source[i + 2] = (byte)((stamp.Dark ? 37 : 200) + variation);
-            source[i + 3] = 255;
-        }
+        // 这一层顶住的正是「实况材质暂时用不了」的那几帧（改长度、改比例、新图标出现时）。
+        // 用固定灰底会在这些时刻把整块面板换成另一种颜色，所以优先取上一份实况材质的
+        // 当前色调：色相不变、只是少了细节，看起来才像「同一个面板」。
+        var source = SampleLiveAmbient(width, height) ?? SyntheticAmbient(width, height, stamp);
         var filtered = new byte[source.Length]; var scratch = new byte[source.Length];
         RenderMaterialBackdropInto(stamp.Material, source, filtered, scratch, width, height,
             bounds.Size, stamp.Dark, 1, stamp.Clarity, stamp.Launchpad);
@@ -979,6 +1031,64 @@ public sealed partial class LiquidGlassSurface : FrameworkElement, IDisposable
         if (UseLaunchpadOptics || IsBackdropActive is not null) return;
         if (_performanceSleeping || _wallpaperPreparationPending || PresentationSource.FromVisual(this) is null) return;
         PrepareWallpaperMaterial(stamp, bounds);
+    }
+
+    /// <summary>把上一份实况材质压成极小的「当前色调」底图；没有实况材质时返回 null。</summary>
+    private byte[]? SampleLiveAmbient(int width, int height)
+    {
+        var live = _transitionBackdrop ?? (BitmapSource?)_frame;
+        if (live is null || live.PixelWidth <= 0 || live.PixelHeight <= 0) return null;
+        var stride = live.PixelWidth * 4;
+        byte[] pixels;
+        try
+        {
+            pixels = new byte[checked(stride * live.PixelHeight)];
+            live.CopyPixels(pixels, stride, 0);
+        }
+        catch (Exception error) when (error is InvalidOperationException or NotSupportedException or ArgumentException)
+        { return null; }
+        var sample = new byte[width * height * 4];
+        // 只要色相，抽样平均就够，不必逐像素跑满整帧。
+        var stepX = Math.Max(1, live.PixelWidth / (width * 8));
+        var stepY = Math.Max(1, live.PixelHeight / (height * 8));
+        for (var y = 0; y < height; y++)
+        {
+            var firstY = y * live.PixelHeight / height;
+            var lastY = Math.Max(firstY + 1, (y + 1) * live.PixelHeight / height);
+            for (var x = 0; x < width; x++)
+            {
+                var firstX = x * live.PixelWidth / width;
+                var lastX = Math.Max(firstX + 1, (x + 1) * live.PixelWidth / width);
+                long blue = 0, green = 0, red = 0; var count = 0;
+                for (var sourceY = firstY; sourceY < lastY; sourceY += stepY)
+                for (var sourceX = firstX; sourceX < lastX; sourceX += stepX)
+                {
+                    var index = sourceY * stride + sourceX * 4;
+                    blue += pixels[index]; green += pixels[index + 1]; red += pixels[index + 2]; count++;
+                }
+                var target = (y * width + x) * 4;
+                sample[target] = (byte)(blue / count); sample[target + 1] = (byte)(green / count);
+                sample[target + 2] = (byte)(red / count); sample[target + 3] = 255;
+            }
+        }
+        return sample;
+    }
+
+    /// <summary>还没有任何实况材质时的中性底图（与设置中的明暗对应）。</summary>
+    private static byte[] SyntheticAmbient(int width, int height, MaterialStamp stamp)
+    {
+        var source = new byte[width * height * 4];
+        for (var y = 0; y < height; y++)
+        for (var x = 0; x < width; x++)
+        {
+            var i = (y * width + x) * 4;
+            var variation = (byte)(12 * x / width + 14 * y / height);
+            source[i] = (byte)((stamp.Dark ? 51 : 208) + variation);
+            source[i + 1] = (byte)((stamp.Dark ? 43 : 205) + variation);
+            source[i + 2] = (byte)((stamp.Dark ? 37 : 200) + variation);
+            source[i + 3] = 255;
+        }
+        return source;
     }
 
     /// <summary>Prepare current, fully filtered glass before a hidden launcher becomes visible.</summary>
@@ -1163,7 +1273,8 @@ public sealed partial class LiquidGlassSurface : FrameworkElement, IDisposable
 
     private bool CanCommitCapturedScene(GlassBackdropScene? capturedScene, MaterialStamp? capturedStamp, long sourceTicks)
     {
-        if (capturedScene is null || capturedStamp != ReadMaterialStamp()) return false;
+        if (capturedScene is null || capturedStamp is null
+            || !capturedStamp.SameMaterialAs(ReadMaterialStamp())) return false;
         if (capturedScene.Equals(_backdropScene)) return true;
         // The acquired snapshot has already passed native exclusion and scene
         // barriers. An external window moving during CPU composition does not
@@ -1185,7 +1296,7 @@ public sealed partial class LiquidGlassSurface : FrameworkElement, IDisposable
                 && Window.GetWindow(this)?.IsVisible == true && IsVisible && IsBackdropActive?.Invoke() != false
                 && scene.CanHandoffMaterialFrom(_compatibilityScene);
             if (visibleHandoff && _materialRetentionUntil == 0)
-                _materialRetentionUntil = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 10;
+                _materialRetentionUntil = Stopwatch.GetTimestamp() + MaterialRetentionTicks;
             if (!visibleHandoff || Stopwatch.GetTimestamp() >= _materialRetentionUntil)
             {
                 RecordMaterialRetirement(scene is null ? "SceneUnknown" : "SnapshotHandoffExpired");
@@ -1195,7 +1306,11 @@ public sealed partial class LiquidGlassSurface : FrameworkElement, IDisposable
                 snapshotDiscarded = true;
             }
         }
-        if ((_frame is not null || _transitionBackdrop is not null) && _materialStamp is not null && _materialStamp != stamp)
+        // 只有「材质身份」变了才作废：材质形态、明暗、清晰度、DPI、调试参数与恢复代次。
+        // 屏幕位置不属于身份——Dock 改长度/改比例/出现新图标时窗口会重新居中，位置一变
+        // 就把材质扔掉，面板就会整片掉回兼容层，读起来就是「一改设置就变色」。
+        if ((_frame is not null || _transitionBackdrop is not null) && _materialStamp is not null && _materialStamp != stamp
+            && !_materialStamp.SameMaterialAs(stamp))
         {
             RecordMaterialRetirement("MaterialStampChanged");
             _frame = null; _frameScene = null; _transitionBackdrop = null; _transitionBackdropScene = null;
@@ -1222,8 +1337,8 @@ public sealed partial class LiquidGlassSurface : FrameworkElement, IDisposable
         // Fresh acquisition still follows every scene boundary. A continuously
         // visible surface keeps its complete, self-excluded material while the
         // replacement is acquired and composed, including window close/minimize.
-        // The existing 100 ms ceiling is not extended by repeated scene changes;
-        // revealing, unknown scenes, geometry changes and recovery never reuse it.
+        // The bounded ceiling (see MaterialRetentionTicks) is not extended by repeated
+        // scene changes; revealing, unknown scenes, geometry changes and recovery never reuse it.
         var discarded = false;
         bool Reusable(GlassBackdropScene? materialScene)
         {
@@ -1233,7 +1348,7 @@ public sealed partial class LiquidGlassSurface : FrameworkElement, IDisposable
                 && IsBackdropActive?.Invoke() != false && scene.CanHandoffMaterialFrom(materialScene);
             if (revealing || !scene.CanRetainMaterialFrom(materialScene) && !visibleHandoff) return false;
             var now = Stopwatch.GetTimestamp();
-            if (_materialRetentionUntil == 0) _materialRetentionUntil = now + Stopwatch.Frequency / 10;
+            if (_materialRetentionUntil == 0) _materialRetentionUntil = now + MaterialRetentionTicks;
             return now < _materialRetentionUntil;
         }
         if (_frame is not null && !Reusable(_frameScene))

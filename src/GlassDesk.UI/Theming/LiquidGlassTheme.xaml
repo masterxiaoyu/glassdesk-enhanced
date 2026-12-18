@@ -4,21 +4,34 @@
     xmlns:controls="clr-namespace:GlassDesk.UI.Controls"
     xmlns:sys="clr-namespace:System;assembly=System.Runtime">
 
+  <!--
+    控件填充：顶亮底暗的薄玻璃。顶部多留一点白，控件顶沿才有一道高光，
+    不像以前那样整块是平的中灰。
+  -->
   <LinearGradientBrush x:Key="LiquidControlFill" StartPoint="0,0" EndPoint="0,1">
-    <GradientStop Color="#30FFFFFF" Offset="0" />
-    <GradientStop Color="#18FFFFFF" Offset="0.45" />
-    <GradientStop Color="#10FFFFFF" Offset="1" />
+    <GradientStop Color="#3AFFFFFF" Offset="0" />
+    <GradientStop Color="#1CFFFFFF" Offset="0.5" />
+    <GradientStop Color="#12FFFFFF" Offset="1" />
   </LinearGradientBrush>
   <LinearGradientBrush x:Key="LiquidControlHover" StartPoint="0,0" EndPoint="0,1">
-    <GradientStop Color="#50FFFFFF" Offset="0" />
-    <GradientStop Color="#28FFFFFF" Offset="0.55" />
-    <GradientStop Color="#1CFFFFFF" Offset="1" />
+    <GradientStop Color="#58FFFFFF" Offset="0" />
+    <GradientStop Color="#2EFFFFFF" Offset="0.55" />
+    <GradientStop Color="#20FFFFFF" Offset="1" />
   </LinearGradientBrush>
   <SolidColorBrush x:Key="LiquidControlEdge" Color="#55FFFFFF" />
   <SolidColorBrush x:Key="LiquidControlEdgeActive" Color="#BFFFFFFF" />
   <SolidColorBrush x:Key="LiquidControlText" Color="#F7F7FA" />
   <SolidColorBrush x:Key="LiquidControlMuted" Color="#BFC4CC" />
-  <SolidColorBrush x:Key="LiquidControlPopup" Color="#EC22242B" />
+  <!--
+    弹层底色：单色实心块看着像一块灰板，改成上亮下暗的薄玻璃渐变，
+    浮起时才有厚度；描边比控件略亮一点，边界更清楚。
+  -->
+  <LinearGradientBrush x:Key="LiquidControlPopup" StartPoint="0,0" EndPoint="0,1">
+    <GradientStop Color="#F4262831" Offset="0" />
+    <GradientStop Color="#F01E2028" Offset="0.55" />
+    <GradientStop Color="#EE181A21" Offset="1" />
+  </LinearGradientBrush>
+  <SolidColorBrush x:Key="LiquidPopupEdge" Color="#4AFFFFFF" />
 
 
   <sys:Double x:Key="{x:Static SystemParameters.VerticalScrollBarWidthKey}">12</sys:Double>
@@ -109,6 +122,79 @@
         <Setter Property="Height" Value="12" />
       </Trigger>
     </Style.Triggers>
+  </Style>
+
+  <!--
+    滑杆：此前只有顶栏自己画了一套圆头滑杆，设置中心用的是系统默认模板
+    （一条细线加一个方块拇指），同一款软件里两种观感。这里补上统一的一套：
+    圆角轨道、强调色的已填充段、白色圆点拇指，拇指悬停时略微放大。
+  -->
+  <Style TargetType="Slider">
+    <Setter Property="Height" Value="26" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Slider">
+          <Grid Margin="8,0" Background="Transparent">
+            <Border Height="4" CornerRadius="2" VerticalAlignment="Center"
+                    Background="#33FFFFFF" />
+            <Track x:Name="PART_Track" Minimum="{TemplateBinding Minimum}"
+                   Maximum="{TemplateBinding Maximum}" Value="{TemplateBinding Value}">
+              <Track.DecreaseRepeatButton>
+                <RepeatButton Command="{x:Static Slider.DecreaseLarge}" Focusable="False">
+                  <RepeatButton.Template>
+                    <ControlTemplate TargetType="RepeatButton">
+                      <Border Height="4" CornerRadius="2" VerticalAlignment="Center"
+                              Background="{Binding AccentBrush, RelativeSource={RelativeSource AncestorType={x:Type Window}}, FallbackValue=#FF0A84FF}" />
+                    </ControlTemplate>
+                  </RepeatButton.Template>
+                </RepeatButton>
+              </Track.DecreaseRepeatButton>
+              <Track.Thumb>
+                <Thumb Width="15" Height="15" Focusable="False">
+                  <Thumb.Template>
+                    <ControlTemplate TargetType="Thumb">
+                      <Grid>
+                        <Ellipse x:Name="Knob" Width="15" Height="15" Fill="#FFFFFF"
+                                 HorizontalAlignment="Center" VerticalAlignment="Center">
+                          <Ellipse.Effect>
+                            <DropShadowEffect BlurRadius="5" ShadowDepth="1" Opacity="0.35" />
+                          </Ellipse.Effect>
+                        </Ellipse>
+                      </Grid>
+                      <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                          <Setter TargetName="Knob" Property="Width" Value="17" />
+                          <Setter TargetName="Knob" Property="Height" Value="17" />
+                        </Trigger>
+                        <Trigger Property="IsDragging" Value="True">
+                          <Setter TargetName="Knob" Property="Width" Value="17" />
+                          <Setter TargetName="Knob" Property="Height" Value="17" />
+                        </Trigger>
+                      </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                  </Thumb.Template>
+                </Thumb>
+              </Track.Thumb>
+              <Track.IncreaseRepeatButton>
+                <RepeatButton Command="{x:Static Slider.IncreaseLarge}" Focusable="False">
+                  <RepeatButton.Template>
+                    <ControlTemplate TargetType="RepeatButton">
+                      <Border Background="Transparent" />
+                    </ControlTemplate>
+                  </RepeatButton.Template>
+                </RepeatButton>
+              </Track.IncreaseRepeatButton>
+            </Track>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.45" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
   </Style>
 
   <Style TargetType="Button">
@@ -251,9 +337,9 @@
             <Popup x:Name="PART_Popup" Placement="Bottom" Focusable="False" AllowsTransparency="True"
                    PlacementTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"
                    IsOpen="{TemplateBinding IsDropDownOpen}" PopupAnimation="Fade">
-              <controls:PhoneBorder Margin="0,5,0,0" Background="#FF22242B"
+              <controls:PhoneBorder Margin="0,5,0,0" Background="{StaticResource LiquidControlPopup}"
                       MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
-                      BorderBrush="{StaticResource LiquidControlEdge}" BorderThickness="1" CornerRadius="14" Padding="5">
+                      BorderBrush="{StaticResource LiquidPopupEdge}" BorderThickness="1" CornerRadius="14" Padding="5">
                 <ScrollViewer Foreground="{TemplateBinding Foreground}"
                               MaxHeight="{TemplateBinding MaxDropDownHeight}" SnapsToDevicePixels="True">
                   <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" />
@@ -303,16 +389,16 @@
                  FallbackValue="{StaticResource LiquidControlText}" />
       </Setter.Value>
     </Setter>
-    <Setter Property="Background" Value="#0FFFFFFF" />
-    <Setter Property="BorderBrush" Value="#30FFFFFF" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="Padding" Value="5" />
+    <!-- 侧栏式列表：不再套一层发光边框的方框，选中项自己就是高亮胶囊。 -->
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ListBox">
           <controls:PhoneBorder Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="14" Padding="{TemplateBinding Padding}">
-            <ScrollViewer x:Name="PART_ScrollViewer" Focusable="False" Padding="1"
+                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="12" Padding="{TemplateBinding Padding}">
+            <ScrollViewer x:Name="PART_ScrollViewer" Focusable="False" Padding="0"
                           CanContentScroll="True"
                           HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
                           VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}">
@@ -356,15 +442,49 @@
     </Setter>
   </Style>
 
+  <!-- 单选：与复选框同一套玻璃语言，外圈是圆环、选中时填强调色。 -->
+  <Style TargetType="RadioButton">
+    <Setter Property="Foreground">
+      <Setter.Value>
+        <Binding Path="ForegroundBrush" RelativeSource="{RelativeSource AncestorType={x:Type Window}}"
+                 FallbackValue="{StaticResource LiquidControlText}" />
+      </Setter.Value>
+    </Setter>
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="RadioButton">
+          <DockPanel LastChildFill="True" VerticalAlignment="Center">
+            <controls:PhoneBorder x:Name="Ring" DockPanel.Dock="Left" Width="19" Height="19" Margin="0,0,9,0"
+                    Background="#16FFFFFF" BorderBrush="{StaticResource LiquidControlEdge}" BorderThickness="1" CornerRadius="9.5">
+              <Ellipse x:Name="Dot" Width="8" Height="8" Fill="White"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+            </controls:PhoneBorder>
+            <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True" />
+          </DockPanel>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="Ring" Property="Background" Value="#CC1684FF" />
+              <Setter TargetName="Ring" Property="BorderBrush" Value="#CC91CAFF" />
+              <Setter TargetName="Dot" Property="Visibility" Value="Visible" />
+            </Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Ring" Property="BorderBrush" Value="{StaticResource LiquidControlEdgeActive}" /></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45" /></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <Style TargetType="ContextMenu">
     <Setter Property="Foreground" Value="{StaticResource LiquidControlText}" />
     <Setter Property="Background" Value="{StaticResource LiquidControlPopup}" />
-    <Setter Property="BorderBrush" Value="{StaticResource LiquidControlEdge}" />
+    <Setter Property="BorderBrush" Value="{StaticResource LiquidPopupEdge}" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ContextMenu">
           <controls:PhoneBorder Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                  BorderThickness="1" CornerRadius="10" Padding="5" SnapsToDevicePixels="True">
+                  BorderThickness="1" CornerRadius="14" Padding="5" SnapsToDevicePixels="True">
             <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
           </controls:PhoneBorder>
         </ControlTemplate>
@@ -396,7 +516,7 @@
             </controls:PhoneBorder>
             <Popup x:Name="PART_Popup" Placement="Right" Focusable="False" AllowsTransparency="True"
                    IsOpen="{TemplateBinding IsSubmenuOpen}">
-              <controls:PhoneBorder Background="{StaticResource LiquidControlPopup}" BorderBrush="{StaticResource LiquidControlEdge}"
+              <controls:PhoneBorder Background="{StaticResource LiquidControlPopup}" BorderBrush="{StaticResource LiquidPopupEdge}"
                       BorderThickness="1" CornerRadius="14" Padding="6">
                 <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
               </controls:PhoneBorder>
@@ -416,7 +536,7 @@
   <Style TargetType="ToolTip">
     <Setter Property="Background" Value="{StaticResource LiquidControlPopup}" />
     <Setter Property="Foreground" Value="{StaticResource LiquidControlText}" />
-    <Setter Property="BorderBrush" Value="{StaticResource LiquidControlEdge}" />
+    <Setter Property="BorderBrush" Value="{StaticResource LiquidPopupEdge}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="Padding" Value="9,6" />
     <Setter Property="Template">
